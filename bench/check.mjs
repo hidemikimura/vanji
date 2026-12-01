@@ -2,7 +2,7 @@ import { launch } from './browser.mjs';
 import { preview } from 'vite';
 await preview({ preview: { port: 4197 }, logLevel: 'silent' });
 const browser = await launch();
-for (const impl of ['vanilla', 'hayate', 'lit', 'solid', 'svelte']) {
+for (const impl of ['vanilla', 'hayate', 'lit', 'solid', 'svelte', 'thane']) {
   const page = await browser.newPage();
   page.on('pageerror', e => console.log(impl, 'PAGE ERROR', e.message));
   await page.goto(`http://localhost:4197/${impl}.html`);

@@ -1,0 +1,12 @@
+{
+  "compilerOptions": {
+    "target": "ESNext",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "skipLibCheck": true,
+    "strict": true,
+    "allowJs": true,
+    "noEmit": true
+  },
+  "include": ["./**/*.ts", "../src/common.js", "./.thane/types/client.d.ts", "./.thane/types/router/**/*.d.ts"]
+}

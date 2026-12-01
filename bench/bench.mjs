@@ -4,7 +4,7 @@ import { launch } from './browser.mjs';
 import { preview } from 'vite';
 import { appendFileSync } from 'node:fs';
 const N = +(process.argv[2] || 7), filter = process.argv[3] || '';
-const impls = (process.env.IMPLS || 'vanilla,hayate,lit,solid,svelte').split(',');
+const impls = (process.env.IMPLS || 'vanilla,hayate,lit,solid,svelte,thane').split(',');
 const server = await preview({ preview: { port: 4195 }, logLevel: 'silent' });
 const browser = await launch();
 console.error('browser', browser.version());
