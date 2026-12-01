@@ -108,7 +108,7 @@ npm run size    # ランタイムの min / gzip / brotli サイズ
 cd example && npm install && npm run dev
 cd bench && npm install && npx playwright install chromium && npx vite build
 node bench.mjs 5      # 速度（サンプルごとに新しいページ、中央値）。IMPLS=hayate,solid で対象を絞れる
-node memory.mjs       # メモリ（強制 GC 後）
+node memory.mjs       # メモリ（強制 GC 後）。合計の計測にフル版 Chromium を使う
 ```
 
 ## ベンチマーク（素の JS / lit-html / Solid / Svelte と比較）
@@ -147,12 +147,14 @@ node memory.mjs       # メモリ（強制 GC 後）
 
 メモリ（描画・レイアウト後に強制 GC してからの増分）:
 
+環境: Apple M5（10 コア）、Chromium 159（Playwright のフル版をヘッドレスで起動）。`memory.mjs` を 3 回実行した中央値で、ばらつきは ±10KB 以内。
+
 | 指標 | 素の JS | hayate | lit-html | Solid | Svelte |
 | --- | --- | --- | --- | --- | --- |
-| 1,000 行: 合計（JS + DOM） | 1,159KB | 1,675KB | 2,461KB | 2,001KB | 2,446KB |
-| 1,000 行: JS ヒープ | 214KB | 740KB | 734KB | 1,056KB | 1,501KB |
-| 1,000 行: DOM ノード数 | 10,000 | 約 10,000 | 20,000 | 10,000 | 10,000 |
-| 10,000 行: 合計（JS + DOM） | 11,150KB | 16,017KB | 23,934KB | 19,247KB | 22,555KB |
+| 1,000 行: 合計（JS + DOM） | 1,135KB | 1,649KB | 2,362KB | 1,974KB | 2,429KB |
+| 1,000 行: JS ヒープ | 221KB | 743KB | 746KB | 1,057KB | 1,513KB |
+| 1,000 行: DOM ノード数 | 10,000 | 9,900 | 20,000 | 10,000 | 10,000 |
+| 10,000 行: 合計（JS + DOM） | 10,913KB | 15,782KB | 23,510KB | 19,009KB | 22,581KB |
 
 読み方の注意:
 
