@@ -1,0 +1,117 @@
+# hayate — complete reference for AI assistants
+
+hayate is a tiny UI framework: Lit-style html`` templates + signals, compiled at build time.
+This file is the whole API. If something is not listed here, it does not exist.
+
+## Setup (build step is required)
+
+    // vite.config.js
+    import hayate from 'hayate/vite';
+    export default { plugins: [hayate()] };
+
+## Mental model (3 facts)
+
+1. html`...` returns a REAL DOM node, created once. There is no re-render and no virtual DOM.
+2. A component is a plain function that returns that node. It runs ONCE.
+3. THE ONE RULE: in a template hole, a FUNCTION is reactive, a plain value is static.
+   A signal is a function, so pass the signal itself.
+
+    const count = signal(0);
+    html`<p>${count}</p>`               // reactive  (signal = function)
+    html`<p>${() => count() * 2}</p>`   // reactive  (function)
+    html`<p>${count()}</p>`             // STATIC snapshot — compiler warns. Almost always a bug.
+
+## Public API (14 functions, all from 'hayate')
+
+    signal(v)            -> s          s() read · s.set(v) · s.update(fn) · s.peek() untracked read
+    computed(fn)         -> c          c() read · c.peek()   (lazy, cached, read-only)
+    effect(fn)           -> stop()     runs now + after each change; fn may return a cleanup function
+    batch(fn)                          several writes, one update
+    untrack(fn)                        read without subscribing
+    onCleanup(fn)                      when the current component / effect run / each row is torn down
+    onMount(fn)                        once, after the component's DOM is in the document
+    root(fn(dispose))                  manual ownership scope (rarely needed)
+    selector(source)     -> is(key)    O(1) "is this row selected": const isSel = selector(selectedId)
+    html`...`            -> Node       template
+    each(list, key, row) -> hole value keyed list:  each(todos, t => t.id, (t, index) => html`<li>…</li>`)
+    when(cond, yes, no?) -> hole value conditional: when(() => user(), () => html`…`, () => html`…`)
+    mount(Component, el) -> unmount()  replaces el's content
+    define(tag, Component, { attrs, shadow })   optional custom-element wrapper
+
+## Template syntax
+
+    <p>${value}</p>                 text / node / array / null / false (nothing)
+    <a href=${url}>                 attribute            null or undefined removes it
+    <p class="item ${cls}">         attribute with static text + holes
+    <button ?disabled=${flag}>      boolean attribute
+    <input .value=${text}>          DOM property
+    <button @click=${handler}>      event listener (plain addEventListener; the hole is never called reactively)
+    <div ref=${el => (node = el)}>  element reference, called once at creation
+
+Every hole except @event and ref follows THE ONE RULE (function = reactive).
+
+## Components and composition
+
+    const Greeting = (name) => html`<h1>Hello ${name}</h1>`;      // args are plain JS
+    const App = () => html`<main>${Greeting('Ada')}</main>`;      // call it inside a hole
+    mount(App, document.getElementById('app'));
+
+Pass signals (not their values) as arguments when the child must react:  Greeting(nameSignal)
+
+## State updates are immutable
+
+    todos.update(list => [...list, item]);          // correct
+    todos().push(item);                             // WRONG: nothing updates
+    user.update(u => ({ ...u, name: 'x' }));        // correct
+
+For lists, put signals inside the items for cheap per-row updates:
+
+    const todo = { id: 1, title: 'x', done: signal(false) };
+    each(todos, t => t.id, t => html`<li class=${() => (t.done() ? 'done' : null)}>${t.title}</li>`)
+
+each(): a row is rebuilt only when the object for its key is replaced. `item` is a plain value;
+`index` (2nd parameter) is a signal: write ${index}, not ${index()}.
+
+Selected row (only the old and the new row update, however long the list is):
+
+    const selectedId = signal(null);
+    const isSelected = selector(selectedId);
+    each(rows, r => r.id, r => html`<tr class=${() => (isSelected(r.id) ? 'selected' : null)}>…</tr>`)
+
+## Conditionals
+
+    ${when(() => open(), () => html`<dialog>…</dialog>`)}     // preferred: rebuilds only on true<->false
+    ${() => (open() ? html`<b>a</b>` : html`<i>b</i>`)}       // also valid: rebuilds on every change of open()
+
+## Two-way input
+
+    const text = signal('');
+    html`<input .value=${text} @input=${e => text.set(e.target.value)}>`
+
+## Rules the compiler enforces (errors include a hint)
+
+- Close every non-void element, or write <div />. No implied end tags.
+- A hole cannot be a direct child of the template root: wrap it in an element.
+- No dynamic tag names, no attribute spread, no holes inside <textarea>/<style>/<script>/<title>.
+- <tr> must be inside <tbody>/<thead>/<tfoot>; no block elements inside <p>; no nested <a>/<button>/<form>.
+- No `await` directly inside a hole.
+- @event, .prop, ?bool and ref take exactly one unquoted hole.
+
+## Common mistakes
+
+    ${count()}                        -> ${count}  or  ${() => count()}
+    ${items().map(Row)}               -> ${() => items().map(Row)}  or better  ${each(items, i => i.id, Row)}
+    class=${active() ? 'on' : ''}     -> class=${() => (active() ? 'on' : '')}
+    promise.then(data.set)            -> promise.then(v => data.set(v))   (set/update/peek must be called on the signal)
+    .onDone=${callback}               -> .onDone=${() => callback}   (a function hole is CALLED; wrap to pass a function as a value)
+    effect(() => b.set(a() * 2))      -> const b = computed(() => a() * 2)   (derive, do not sync signals by hand)
+    expecting a component to re-run   -> it never does; put changing parts in function holes
+    async updates                     -> none: the DOM is already updated when set() returns
+
+## Whitespace
+
+A whitespace run containing a newline is removed next to a tag and becomes one space elsewhere.
+<pre> and <textarea> are untouched.
+
+## Not included (do not invent): JSX, virtual DOM, lifecycle hooks other than onMount/onCleanup,
+context/provide-inject, stores, router, SSR/hydration, directives, slots helpers, two-way binding sugar.

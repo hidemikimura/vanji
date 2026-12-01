@@ -1,0 +1,29 @@
+import { JSDOM } from 'jsdom';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { dirname, join } from 'node:path';
+import { compile } from '../compiler/index.js';
+
+const dom = new JSDOM('<!doctype html><body></body>');
+for (const k of ['window', 'document', 'HTMLElement', 'customElements', 'Node', 'Event', 'SVGElement'])
+  globalThis[k] = dom.window[k];
+
+const tmp = join(dirname(fileURLToPath(import.meta.url)), '.tmp');
+mkdirSync(tmp, { recursive: true });
+let n = 0;
+
+/** Compile a module source with the hayate compiler and import it. */
+export async function load(source) {
+  const out = compile(source, { id: 'test.js' });
+  const file = join(tmp, `m${process.pid}_${n++}.mjs`);
+  writeFileSync(file, out ? out.code : source);
+  const mod = await import(pathToFileURL(file).href);
+  return { ...mod, warnings: out ? out.warnings : [] };
+}
+
+export const host = () => {
+  const el = document.createElement('div');
+  document.body.append(el);
+  return el;
+};
+export const tick = () => new Promise(r => setTimeout(r, 0));

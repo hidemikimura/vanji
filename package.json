@@ -1,0 +1,34 @@
+{
+  "name": "hayate",
+  "version": "0.1.0",
+  "description": "Lit風 html`` 記法 + シグナル + 事前コンパイルの超軽量UIフレームワーク",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "default": "./src/index.js"
+    },
+    "./compiler": "./compiler/index.js",
+    "./vite": "./compiler/vite.js",
+    "./internal": "./src/internal.js"
+  },
+  "files": [
+    "src",
+    "compiler",
+    "llms.txt",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "size": "node scripts/size.js"
+  },
+  "dependencies": {
+    "acorn": "^8.12.0",
+    "magic-string": "^0.30.10"
+  },
+  "devDependencies": {
+    "esbuild": "^0.21.5",
+    "jsdom": "^24.1.0"
+  }
+}
