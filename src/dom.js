@@ -176,7 +176,8 @@ const dispatch = e => {
       if (h != null && node.disabled !== true) {
         // like native listeners: one handler throwing must not stop the others; the error is still reported
         try {
-          typeof h === 'function' ? h.call(node, e) : h.handleEvent(e);
+          if (key + 'Data' in node) h.call(node, node[key + 'Data'], e); // @click=${[fn, data]}
+          else typeof h === 'function' ? h.call(node, e) : h.handleEvent(e);
         } catch (x) {
           setTimeout(() => {
             throw x;
@@ -190,13 +191,21 @@ const dispatch = e => {
   }
 };
 
-export const on = (el, type, h) => {
+// on(el, type, h) or, for @type=${[fn, data]}, on(el, type, fn, data)
+export function on(el, type, h, data) {
   el['$$' + type] = h;
+  if (arguments.length > 3) el['$$' + type + 'Data'] = data;
   if (!delegated.has(type)) {
     delegated.add(type);
     document.addEventListener(type, dispatch);
   }
-};
+}
+
+// @type.native=${[fn, data]} (and non-delegated events): a plain listener that calls fn(data, e)
+export const bound = (fn, data) =>
+  function (e) {
+    return fn.call(this, data, e);
+  };
 
 // part of a multi-part attribute value: class="a ${x} b"
 export const str = v => ((v = resolve(v)) == null ? '' : v);

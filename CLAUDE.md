@@ -19,7 +19,8 @@ Lit 風の `html` 記法 + シグナル + 事前コンパイルの、超軽量 U
 - **唯一のルール**: テンプレートの穴（`${}`）に関数を渡せばリアクティブ、値なら静的。シグナルは関数
 - コンパイラは最適化だけを行い、JavaScript の意味を変えない（`${count()}` を勝手にリアクティブにしない）
 - エフェクトは書き込み直後に同期実行（`batch()` でまとめられる）
-- **イベントは既定で委譲する**（2026-12 に決定）。バブリングして composed な UI イベント（click・input・keydown・pointer / mouse 系・focusin / focusout）の `@event` は `document` の 1 リスナーへ委譲。それ以外のイベントと `@event.native` は要素への素の `addEventListener`。修飾子は `.native` だけ。ハンドラに引数を渡す `[fn, data]` 形式は見送り（委譲の効果を計測してから再検討）
+- **イベントは既定で委譲する**（2026-12 に決定）。バブリングして composed な UI イベント（click・input・keydown・pointer / mouse 系・focusin / focusout）の `@event` は `document` の 1 リスナーへ委譲。それ以外のイベントと `@event.native` は要素への素の `addEventListener`。修飾子は `.native` だけ
+- **ハンドラはクロージャと `[fn, data]` の両方を書ける**（2026-12 に決定）。`@click=${[fn, data]}` は `fn(data, e)` を呼び、行ごとのクロージャを作らない。配列リテラルで要素ちょうど 2 つに限る。ベンチマークの hayate は Solid と同じくクロージャで書く（`[fn, data]` 版は合計メモリ 1,000 行で約 −61KB、10,000 行で約 −545KB、速度はぶれの範囲内）
 - 状態更新はイミュータブル（`list.update(l => [...l, x])`）
 - 名前 `hayate` は仮（npm で使用済み）。改名時は package.json と、プラグインの `moduleName` を合わせる
 
@@ -35,7 +36,7 @@ compiler/index.js   コンパイラ本体（acorn + magic-string）
 compiler/parse-html.js  テンプレート用の厳格な HTML パーサ
 compiler/vite.js    Vite / Rollup プラグイン
 llms.txt            AI 向けの全仕様（API を変えたら必ず更新）
-test/               node:test + jsdom（49 件）
+test/               node:test + jsdom（52 件）
 example/            Vite + TypeScript のサンプル
 bench/              素の JS / lit-html / Solid / Svelte との比較ベンチマークと調査スクリプト
 ```
@@ -82,7 +83,7 @@ node memory.mjs       # メモリ
 - 重複キーは `map.size !== n` で検出する（行ごとの `has()` を避けるため）
 - **`hint`（モジュール変数）**: `each()` が「返した配列はフラットなノード列である」「前回の出力に対して先頭 h 個・末尾 t 個は不変」を `place()` / `reconcile()` に伝える。`cur === hint.p` のときだけ `h` / `t` を使う（`each` の結果を別の関数で包んでいる場合の安全策）。ネストした `each` では内側が先に上書きするが、外側の `done()` が最後に呼ばれるので整合する
 - 行が複数ノード（フラグメント）の場合は `multi` カウンタで追跡し、`hint.a` を無効にして `flat()` 経由にする
-- **イベント委譲**: `on(el, type, h)` は `el.$$type = h` を置き、種類ごとに初回だけ `document` にリスナーを登録する。`dispatch` は `composedPath()` を `document` の手前までたどり、ハンドラを持つ要素ごとに `currentTarget` を差し替えて呼ぶ（`Object.defineProperty`、終わったら `delete`）。`e.cancelBubble` で止まる。`disabled` な要素のハンドラは飛ばす（Solid と同じ）。ハンドラの例外は捕まえて `setTimeout` で投げ直し、他のハンドラを止めない（素のリスナーと同じ）。どのイベントを委譲するかはコンパイラの `DELEGATED`（compiler/index.js）で決まる。change / submit は composed でないため、touch* / wheel は document のリスナーが passive 扱いになるため対象外
+- **イベント委譲**: `on(el, type, h)` は `el.$$type = h` を置き、種類ごとに初回だけ `document` にリスナーを登録する。`dispatch` は `composedPath()` を `document` の手前までたどり、ハンドラを持つ要素ごとに `currentTarget` を差し替えて呼ぶ（`Object.defineProperty`、終わったら `delete`）。`e.cancelBubble` で止まる。`[fn, data]` は `on(el, type, fn, data)` で `el.$$typeData` に data を置き、`$$typeData` があれば `fn.call(el, data, e)` で呼ぶ（引数が 4 つかどうかで判定するので、data が undefined でもよい）。委譲しない場合は `bound(fn, data)` で包む。`disabled` な要素のハンドラは飛ばす（Solid と同じ）。ハンドラの例外は捕まえて `setTimeout` で投げ直し、他のハンドラを止めない（素のリスナーと同じ）。どのイベントを委譲するかはコンパイラの `DELEGATED`（compiler/index.js）で決まる。change / submit は composed でないため、touch* / wheel は document のリスナーが passive 扱いになるため対象外
 - `template(html, kind)` の `kind`: 1 = ルートが複数（DocumentFragment を返す）、2 = SVG 断片、4 = カスタム要素を含む（`importNode` を使う）
 
 ### compiler
@@ -92,7 +93,7 @@ node memory.mjs       # メモリ
 - 引数なし・式本体のアロー関数リテラル（`() => expr`）は、エフェクトにインライン展開する
 - **ブラウザが HTML を自動補正する書き方はコンパイルエラーにする**（`<table>` 直下の `<tr>`、`<p>` 内のブロック要素、閉じ忘れなど）。静的 HTML はパーサの AST から再生成しており、補正が入るとノード参照のパスがずれるため
 - テンプレート直下（ルート）の穴は禁止（フラグメントの追跡が複雑になるため。要素で包ませる）
-- `@type=${h}` は `DELEGATED` に入っていれば `_$on(el, type, h)`、それ以外と `.native` は `el.addEventListener(type, h)`。未知の修飾子はコンパイルエラー
+- `@type=${h}` は `DELEGATED` に入っていれば `_$on(el, type, h)`、それ以外と `.native` は `el.addEventListener(type, h)`。穴が配列リテラルなら、コンパイル時に分解して `_$on(el, type, fn, data)` / `addEventListener(type, _$bound(fn, data))` にする（実行時に配列を作らない）。要素数が 2 でない配列と未知の修飾子はコンパイルエラー
 - lint 警告は 2 種類: 穴の中でシグナルを直接呼んでいる（`${count()}`）、`s.set` などを呼ばずに渡している
 - 入力は素の JavaScript。TypeScript は Vite が先に JS へ変換するので、プラグインは `enforce` を付けない
 
@@ -126,9 +127,9 @@ node memory.mjs       # メモリ
 hayate が Solid に負けているのは置換だけ（追加は同程度）。委譲前は追加 1.89〜2.03 倍、10,000 行作成 1.59〜1.82 倍だった。
 処理時間の内訳（委譲前、`profile.mjs` と操作単体のプロファイル）: 素の JS との差は、行ごとの管理処理（スコープ・エフェクト・each の差分・place / insert）の JS が約半分、GC が約 3 割で、飛び抜けて重い関数はない。
 
-メモリ（1,000 行、JS + DOM 合計）: 素の JS 1,137KB / hayate 1,645KB / Solid 1,970KB / lit-html 2,365KB / Svelte 2,437KB。
+メモリ（1,000 行、JS + DOM 合計）: 素の JS 1,137KB / hayate 1,655KB（`[fn, data]` で書くと 1,594KB） / Solid 1,970KB / lit-html 2,365KB / Svelte 2,437KB。
 **委譲後、10,000 行の JS ヒープが約 430KB 増えた（6,405 → 6,838KB、3 回とも ±2KB で再現）。1,000 行では変化なし。原因は未特定**（要素に持たせた `$$click` で DOM ラッパーが保持されるためと推測。`delete` で消す実験は辞書モード化で逆に増え、切り分けられなかった）。
-ランタイムサイズ: 全体で gzip 約 3.7KB、典型的なアプリで約 3.1KB（イベント委譲で約 0.2KB 増えた）。
+ランタイムサイズ: 全体で gzip 約 3.8KB、典型的なアプリで約 3.1KB（イベント委譲で約 0.23KB、`[fn, data]` で約 0.06KB 増えた）。
 
 ## 次の作業（上から順に）
 

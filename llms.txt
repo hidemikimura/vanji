@@ -47,6 +47,7 @@ This file is the whole API. If something is not listed here, it does not exist.
     <input .value=${text}>          DOM property
     <button @click=${handler}>      event handler (delegated, see Events; the hole is never called reactively)
     <button @click.native=${h}>     plain addEventListener on the element
+    <a @click=${[select, row.id]}>  handler + data: calls select(row.id, event); no closure per element
     <div ref=${el => (node = el)}>  element reference, called once at creation
 
 Every hole except @event and ref follows THE ONE RULE (function = reactive).
@@ -64,6 +65,13 @@ Differences from plain listeners (use @event.native when one of these matters):
 - a delegated handler runs after ALL native listeners on its ancestors, and does not run if one of them calls
   stopPropagation();
 - it only runs while the element is inside `document` (detached elements and closed shadow roots get nothing).
+
+Handler with data: @click=${[fn, data]} calls fn(data, event) (this = the element). Both forms are fine; in long
+lists prefer [fn, data] with a shared fn, because it creates no closure per row (about 54 bytes less per row
+with two handlers). It must be an array literal with exactly two items, and works with .native and every event.
+
+    const select = id => selected.set(id);                        // defined once, outside the row
+    const Row = r => html`<tr><td><a @click=${[select, r.id]}>${r.label}</a></td></tr>`;
 
 ## Components and composition
 
@@ -112,6 +120,7 @@ Selected row (only the old and the new row update, however long the list is):
 - No `await` directly inside a hole.
 - @event, .prop, ?bool and ref take exactly one unquoted hole.
 - The only event modifier is .native (@click.native).
+- An array in @event must be a literal pair: @click=${[fn, data]}.
 
 ## Common mistakes
 
@@ -125,6 +134,8 @@ Selected row (only the old and the new row update, however long the list is):
     async updates                     -> none: the DOM is already updated when set() returns
     el.addEventListener + stopPropagation on an ancestor to block an @click below
                                       -> it cannot (delegated handlers run later); use @click.native on the inner one
+    @click=${[fn, data]} with fn(e, data)
+                                      -> the data comes FIRST: fn(data, e)
 
 ## Whitespace
 

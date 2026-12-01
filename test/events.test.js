@@ -144,3 +144,33 @@ test('handlers on disabled elements are skipped (clicking inside a disabled butt
   el.querySelector('span').dispatchEvent(new window.MouseEvent('click', { bubbles: true, composed: true }));
   assert.deepEqual(m.log, ['outer']);
 });
+
+test('compiler: @event=${[fn, data]} passes both to on() without building an array', () => {
+  const out = c('const f = () => {}; const r = {}; html`<p><a @click=${[f, r.id]}></a><b @focus=${[f, 1]}></b><i @click.native=${[f, 2]}></i></p>`;');
+  assert.match(out.code, /_\$on\(_e\d+, "click", f, r\.id\)/);
+  assert.match(out.code, /\.addEventListener\("focus", _\$bound\(f, 1\)\)/);
+  assert.match(out.code, /\.addEventListener\("click", _\$bound\(f, 2\)\)/);
+});
+
+test('compiler: an @event array must be a literal [fn, data] pair', () => {
+  const bad = (src, re) => assert.throws(() => c(src), e => (assert.match(e.message, re), true));
+  bad('const f = () => {}; html`<a @click=${[f]}></a>`;', /exactly two items[\s\S]*hint:.*\[handler, data\]/);
+  bad('const f = () => {}; html`<a @click=${[f, 1, 2]}></a>`;', /exactly two items/);
+  bad('const a = []; html`<a @click=${[...a]}></a>`;', /exactly two items/);
+});
+
+test('[fn, data]: fn(data, e) is called with this = element, delegated and native, data may be undefined', async () => {
+  const m = await load(H + `
+    export const log = [];
+    function pick(d, e) { log.push([d, e.type, this.tagName]); }
+    export const App = () => html\`<p>
+      <a @click=\${[pick, 7]}>a</a><b @click=\${[pick, undefined]}>b</b><i @click.native=\${[pick, 'n']}>i</i><u @custom=\${[pick, 'c']}>u</u>
+    </p>\`;`);
+  const el = host();
+  mount(m.App, el);
+  el.querySelector('a').click();
+  el.querySelector('b').click();
+  el.querySelector('i').click();
+  el.querySelector('u').dispatchEvent(new window.Event('custom', { bubbles: true }));
+  assert.deepEqual(m.log, [[7, 'click', 'A'], [undefined, 'click', 'B'], ['n', 'click', 'I'], ['c', 'custom', 'U']]);
+});

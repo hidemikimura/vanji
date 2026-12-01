@@ -282,11 +282,18 @@ export function compile(code, { id = 'unknown', moduleName = 'hayate', sourceMap
           for (const m of mods)
             if (m !== 'native')
               err(`Unknown modifier ".${m}" in "${name}"`, `The only modifier is .native (a plain addEventListener), e.g. @${type}.native=\${handler}.`);
-          stmts.push(
-            !mods.length && DELEGATED.has(type)
-              ? `${use('on')}(${v}, ${JSON.stringify(type)}, ${exprSrc[single]});`
-              : `${v}.addEventListener(${JSON.stringify(type)}, ${exprSrc[single]});`
-          );
+          // @click=${[fn, data]} calls fn(data, e): no closure per element (the array is never built)
+          const e = exprs[single];
+          let args = exprSrc[single], pair = null;
+          if (e.type === 'ArrayExpression') {
+            if (e.elements.length !== 2 || e.elements.some(x => !x || x.type === 'SpreadElement'))
+              err(`An array in "${name}" must have exactly two items: [handler, data]`, `Write ${name}=\${[handler, data]}; the handler is called as handler(data, event).`);
+            pair = e.elements.map(x => source(x, true));
+            args = pair.join(', ');
+          }
+          const t = JSON.stringify(type);
+          if (!mods.length && DELEGATED.has(type)) stmts.push(`${use('on')}(${v}, ${t}, ${args});`);
+          else stmts.push(`${v}.addEventListener(${t}, ${pair ? `${use('bound')}(${args})` : args});`);
         } else if (name === 'ref') {
           stmts.push(`(${exprSrc[single]})(${v});`);
         } else if (name[0] === '.') {
