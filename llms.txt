@@ -11,7 +11,8 @@ This file is the whole API. If something is not listed here, it does not exist.
 
 ## Mental model (3 facts)
 
-1. html`...` returns a REAL DOM node, created once. There is no re-render and no virtual DOM.
+1. html`...` returns REAL DOM nodes, created once. There is no re-render and no virtual DOM.
+   (With a hole at the root, html`${title()}<p>…</p>`, it returns an array: use it in a hole / each / when / mount.)
 2. A component is a plain function that returns that node. It runs ONCE.
 3. THE RULE: a template hole whose expression CALLS A FUNCTION is reactive; anything else is set once.
    Read signals by calling them, as you would anywhere else.
@@ -107,7 +108,6 @@ an element inside a row runs after the row handlers.
 ## Rules the compiler enforces (errors include a hint)
 
 - Close every non-void element, or write <div />. No implied end tags.
-- A hole cannot be a direct child of the template root: wrap it in an element.
 - No dynamic tag names, no attribute spread, no holes inside <textarea>/<style>/<script>/<title>.
 - <tr> must be inside <tbody>/<thead>/<tfoot>; no block elements inside <p>; no nested <a>/<button>/<form>.
 - No `await` directly inside a hole.

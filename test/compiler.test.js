@@ -45,7 +45,6 @@ test('errors are located and actionable', () => {
   fails('html`<div>`;', /<div> is not closed/);
   fails('html`<table><tr><td>x</td></tr></table>`;', /<tr> cannot be a direct child of <table>[\s\S]*<tbody>/);
   fails('html`<p><div>x</div></p>`;', /<div> cannot be inside <p>/);
-  fails('html`${1}<p></p>`;', /direct child of the template root/);
   fails('html`<${"div"}></div>`;', /Dynamic tag names/);
   fails('html`<div ${{}}></div>`;', /attribute name or spread/);
   fails('html`<button @click="x">a</button>`;', /"@click" must be bound to exactly one hole/);

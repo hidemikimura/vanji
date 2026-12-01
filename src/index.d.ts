@@ -54,10 +54,11 @@ export function onCleanup(fn: () => void): void;
 export function onMount(fn: () => void): void;
 
 /**
- * Template tag (compiled at build time). Returns a real DOM node:
- * the element itself for a single root element, otherwise a DocumentFragment.
+ * Template tag (compiled at build time). Returns the element itself for a single root element, a
+ * DocumentFragment for several root nodes, and an array (nodes and live parts) when a hole is at the
+ * root: html`${title()}<p>…</p>`. Use the result in a hole, each(), when() or mount().
  */
-export function html(strings: TemplateStringsArray, ...values: unknown[]): Node;
+export function html(strings: TemplateStringsArray, ...values: unknown[]): Renderable;
 
 /** Options of each(). `key`: a property name of the items, or a function of the item. Default: the item itself. */
 export interface EachOptions<T> {

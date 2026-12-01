@@ -150,6 +150,17 @@ export const bool = (el, name, v) => {
 // part of a multi-part attribute value: class="a ${x} b"
 export const str = v => ((v = resolve(v)) == null ? '' : v);
 
+// --- holes at a template's root: the template returns an array, these are its dynamic parts ---
+// A fragment is emptied when inserted, so a root hole cannot keep inserting into it. Instead the part is
+// resolved by whatever renders the array (a parent hole, each, when, mount), which re-flattens the array
+// when a part changes, so nodes are never left behind.
+
+/** A root hole that calls a function: its nodes, rebuilt only when what it read changes. */
+export const memo = fn => computed(() => flat([fn()], []));
+
+/** A root hole that does not: its nodes, made once (a function value stays reactive, as elsewhere). */
+export const nodes = v => (typeof v === 'function' ? memo(v) : flat([v], []));
+
 /** A component call in a template hole, `${Card(x)}`: arguments are tracked, the component body is not. */
 export const c = (component, ...args) => untrack(() => component(...args));
 

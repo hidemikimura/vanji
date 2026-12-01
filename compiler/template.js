@@ -76,10 +76,9 @@ export function createTemplateCompiler(ctx) {
       })
     );
     const roots = tree.children;
-    for (const n of roots)
-      if (n.type === 'hole')
-        err('A hole cannot be a direct child of the template root', 'Wrap it in an element, e.g. html`<div>${value}</div>`.');
-    let kind = roots.length === 1 ? 0 : 1;
+    // holes at the root: the template returns an array (nodes and the holes' parts), see genTemplateUncached
+    const rootHoles = roots.some(n => n.type === 'hole');
+    let kind = roots.length === 1 && !rootHoles ? 0 : 1;
     const rootEls = roots.filter(n => n.type === 'el');
     if (rootEls.length && rootEls.every(n => isSvgOnly(n.tag))) kind |= 2;
     else if (rootEls.some(n => isSvgOnly(n.tag)))
@@ -111,7 +110,7 @@ export function createTemplateCompiler(ctx) {
       return (el.dyn = dyn);
     };
     for (const n of roots) if (n.type === 'el') markDynamic(n);
-    return { tree, roots, exprs, kind, err };
+    return { tree, roots, exprs, kind, err, rootHoles };
   }
 
   /**
@@ -182,16 +181,27 @@ export function createTemplateCompiler(ctx) {
         err(`${e.callee.name || e.callee.property.name}() can only be used as content, not in ${where}`, 'Write it between tags: html`<ul>${each(…)}</ul>`.', e);
     };
 
+    const parts = new Map(); // root hole index -> its part in the returned array
     for (const b of binds) {
+      if (b.type === 'text' && t.rootHoles && b.parent === '_$$r') {
+        // a root hole cannot insert into the fragment (it is emptied when inserted somewhere): it becomes
+        // a part of the returned array, resolved by whoever renders the array (src/dom.js memo / nodes)
+        const e = exprs[b.index];
+        let part;
+        if (isEach(e)) part = genericEach(e, api, err);
+        else if (isWhen(e)) part = whenCall(e, api, err);
+        else {
+          const body = dynBody(b.index);
+          part = body ? `${use('memo')}(() => ${body})` : `${use('nodes')}(${src(b.index)})`;
+        }
+        parts.set(b.index, part);
+        continue;
+      }
       if (b.type === 'text') {
         const e = exprs[b.index], at = b.marker ? `, ${b.marker}` : '';
         if (isEach(e)) stmts.push(emitEach(e, b.parent, b.marker, api, err));
-        else if (isWhen(e)) {
-          handled.add(e);
-          if (!e.arguments.length) err('when() needs a condition: when(cond, yes, no?)', undefined, e);
-          const args = e.arguments.map(a => `() => (${source(a)})`).join(', ');
-          stmts.push(`${use('insert')}(${b.parent}, ${use('when')}(${args})${at});`);
-        } else {
+        else if (isWhen(e)) stmts.push(`${use('insert')}(${b.parent}, ${whenCall(e, api, err)}${at});`);
+        else {
           const body = dynBody(b.index);
           stmts.push(`${use('insert')}(${b.parent}, ${body ? `() => ${body}` : src(b.index)}${at});`);
         }
@@ -236,6 +246,10 @@ export function createTemplateCompiler(ctx) {
     }
 
     const name = register(t);
+    if (t.rootHoles) {
+      const items = t.roots.map((n, k) => (n.type === 'hole' ? parts.get(n.index) : `_$$r.childNodes[${k}]`));
+      return `(() => { const _$$r = ${name}()${decls.map(d => `, ${d}`).join('')}; ${stmts.join(' ')} return [${items.join(', ')}]; })()`;
+    }
     if (!stmts.length) return `${name}()`;
     return `(() => { const _$$r = ${name}()${decls.map(d => `, ${d}`).join('')}; ${stmts.join(' ')} return _$$r; })()`;
   }
@@ -245,19 +259,37 @@ export function createTemplateCompiler(ctx) {
 
 /** `${each(items, row, { key })}`: a fast list when the row can be compiled, else the generic each(). */
 function emitEach(e, parent, marker, api, err) {
-  const { source, use, handled } = api;
-  handled.add(e);
+  checkEach(e, api, err);
+  const fast = emitList(e, parent, marker, api, err);
+  if (fast) return fast;
+  return `${api.use('insert')}(${parent}, ${genericEach(e, api, err)}${marker ? `, ${marker}` : ''});`;
+}
+
+function checkEach(e, api, err) {
+  api.handled.add(e);
   const [items, row, opts, extra] = e.arguments;
-  if (!items || !row) err('each() needs items and a row function: each(items, row => html`…`, { key: \'id\' })', undefined, e);
+  if (!items || !row) err("each() needs items and a row function: each(items, row => html`…`, { key: 'id' })", undefined, e);
   if (extra || (opts && opts.type !== 'ObjectExpression'))
     err(
       'each() takes (items, row, { key }): the key moved into the options',
       "Write each(todos(), t => html`<li>…</li>`, { key: 'id' }) or { key: t => t.id }.",
       e
     );
-  const fast = emitList(e, parent, marker, api, err);
-  if (fast) return fast;
-  const at = marker ? `, ${marker}` : '';
+}
+
+/** The generic each() call (a scope per row, rows of any shape). */
+function genericEach(e, api, err) {
+  checkEach(e, api, err);
+  const { source, use } = api;
+  const [items, row, opts] = e.arguments;
+  // tell the runtime about an index parameter (row.length misses defaults and rest)
   const ix = (row.type === 'ArrowFunctionExpression' || row.type === 'FunctionExpression') && (row.params.length > 1 || row.params.some(p => p.type === 'RestElement'));
-  return `${use('insert')}(${parent}, ${use('each')}(() => (${source(items)}), ${source(row)}${opts || ix ? `, ${opts ? source(opts) : 'undefined'}` : ''}${ix ? ', 1' : ''})${at});`;
+  return `${use('each')}(() => (${source(items)}), ${source(row)}${opts || ix ? `, ${opts ? source(opts) : 'undefined'}` : ''}${ix ? ', 1' : ''})`;
+}
+
+/** `when(cond, yes, no)` with every argument as a function. */
+function whenCall(e, api, err) {
+  api.handled.add(e);
+  if (!e.arguments.length) err('when() needs a condition: when(cond, yes, no?)', undefined, e);
+  return `${api.use('when')}(${e.arguments.map(a => `() => (${api.source(a)})`).join(', ')})`;
 }
