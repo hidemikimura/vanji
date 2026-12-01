@@ -4,7 +4,7 @@
 // becomes
 //   const _tmpl$0 = template("<button>Count: <!></button>");
 //   (() => { const _r = _tmpl$0(), _e0 = _r.firstChild.nextSibling;
-//            _r.addEventListener("click", inc); insert(_r, count, _e0); return _r; })()
+//            on(_r, "click", inc); insert(_r, count, _e0); return _r; })()
 //
 // Input must be plain JavaScript (run after TypeScript has been stripped).
 import { parse } from 'acorn';
@@ -38,6 +38,18 @@ const isFn = n =>
   n.type === 'ArrowFunctionExpression' || n.type === 'FunctionExpression' || n.type === 'FunctionDeclaration';
 
 const IDENT = /^[A-Za-z_$][\w$]*$/;
+
+// `@type=${h}` for these is delegated to one listener on `document` (see `on` in src/dom.js).
+// Only events that bubble and are composed (they cross shadow roots) qualify. Left out on purpose:
+// change / submit / reset (not composed), touch* / wheel (document-level listeners are made passive),
+// focus / blur / mouseenter / mouseleave / scroll / load (do not bubble).
+const DELEGATED = new Set([
+  'click', 'dblclick', 'auxclick', 'contextmenu',
+  'input', 'beforeinput', 'keydown', 'keyup',
+  'pointerdown', 'pointerup', 'pointermove', 'pointerover', 'pointerout',
+  'mousedown', 'mouseup', 'mousemove', 'mouseover', 'mouseout',
+  'focusin', 'focusout',
+]);
 
 /**
  * @param {string} code  JavaScript module source
@@ -266,7 +278,15 @@ export function compile(code, { id = 'unknown', moduleName = 'hayate', sourceMap
         const name = a.name;
         const single = a.parts.length === 1 ? a.parts[0].hole : -1;
         if (name[0] === '@') {
-          stmts.push(`${v}.addEventListener(${JSON.stringify(name.slice(1))}, ${exprSrc[single]});`);
+          const [type, ...mods] = name.slice(1).split('.');
+          for (const m of mods)
+            if (m !== 'native')
+              err(`Unknown modifier ".${m}" in "${name}"`, `The only modifier is .native (a plain addEventListener), e.g. @${type}.native=\${handler}.`);
+          stmts.push(
+            !mods.length && DELEGATED.has(type)
+              ? `${use('on')}(${v}, ${JSON.stringify(type)}, ${exprSrc[single]});`
+              : `${v}.addEventListener(${JSON.stringify(type)}, ${exprSrc[single]});`
+          );
         } else if (name === 'ref') {
           stmts.push(`(${exprSrc[single]})(${v});`);
         } else if (name[0] === '.') {

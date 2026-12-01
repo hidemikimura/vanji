@@ -45,10 +45,25 @@ This file is the whole API. If something is not listed here, it does not exist.
     <p class="item ${cls}">         attribute with static text + holes
     <button ?disabled=${flag}>      boolean attribute
     <input .value=${text}>          DOM property
-    <button @click=${handler}>      event listener (plain addEventListener; the hole is never called reactively)
+    <button @click=${handler}>      event handler (delegated, see Events; the hole is never called reactively)
+    <button @click.native=${h}>     plain addEventListener on the element
     <div ref=${el => (node = el)}>  element reference, called once at creation
 
 Every hole except @event and ref follows THE ONE RULE (function = reactive).
+
+## Events
+
+@click, @dblclick, @auxclick, @contextmenu, @input, @beforeinput, @keydown, @keyup, @pointer{down,up,move,over,out},
+@mouse{down,up,move,over,out}, @focusin and @focusout are delegated: one listener per type on `document`, no listener
+per element. Handlers run from the target outwards, with `this` / e.currentTarget set to their element, and
+e.stopPropagation() stops the outer hayate handlers. Handlers on disabled elements are skipped, and a handler
+that throws does not stop the others (the error is still reported). Every other event (focus, blur, change, submit, scroll,
+custom events, ...) and any @event.native uses a plain addEventListener on the element.
+
+Differences from plain listeners (use @event.native when one of these matters):
+- a delegated handler runs after ALL native listeners on its ancestors, and does not run if one of them calls
+  stopPropagation();
+- it only runs while the element is inside `document` (detached elements and closed shadow roots get nothing).
 
 ## Components and composition
 
@@ -96,6 +111,7 @@ Selected row (only the old and the new row update, however long the list is):
 - <tr> must be inside <tbody>/<thead>/<tfoot>; no block elements inside <p>; no nested <a>/<button>/<form>.
 - No `await` directly inside a hole.
 - @event, .prop, ?bool and ref take exactly one unquoted hole.
+- The only event modifier is .native (@click.native).
 
 ## Common mistakes
 
@@ -107,6 +123,8 @@ Selected row (only the old and the new row update, however long the list is):
     effect(() => b.set(a() * 2))      -> const b = computed(() => a() * 2)   (derive, do not sync signals by hand)
     expecting a component to re-run   -> it never does; put changing parts in function holes
     async updates                     -> none: the DOM is already updated when set() returns
+    el.addEventListener + stopPropagation on an ancestor to block an @click below
+                                      -> it cannot (delegated handlers run later); use @click.native on the inner one
 
 ## Whitespace
 

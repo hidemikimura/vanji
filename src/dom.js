@@ -155,6 +155,49 @@ export const prop = (el, name, v) => {
   else el[name] = v;
 };
 
+// --- event delegation ---
+// `@click=${h}` stores `h` on the element (el.$$click) and relies on one listener per event type on
+// `document`. The compiler only delegates bubbling, composed UI events, so they also reach `document`
+// from inside open shadow roots. Handlers run in bubbling order, see their element as `this` /
+// `currentTarget`, and stopPropagation() stops the outer ones. Unlike plain listeners, they run after
+// every native listener on the way up (`@click.native` registers a plain listener instead), and handlers
+// on disabled elements are skipped (as Solid does).
+const delegated = new Set();
+
+const dispatch = e => {
+  const key = '$$' + e.type, path = e.composedPath();
+  let node;
+  Object.defineProperty(e, 'currentTarget', { configurable: true, get: () => node });
+  try {
+    for (let i = 0; i < path.length; i++) {
+      node = path[i];
+      if (node === document) break;
+      const h = node[key];
+      if (h != null && node.disabled !== true) {
+        // like native listeners: one handler throwing must not stop the others; the error is still reported
+        try {
+          typeof h === 'function' ? h.call(node, e) : h.handleEvent(e);
+        } catch (x) {
+          setTimeout(() => {
+            throw x;
+          });
+        }
+        if (e.cancelBubble) break;
+      }
+    }
+  } finally {
+    delete e.currentTarget;
+  }
+};
+
+export const on = (el, type, h) => {
+  el['$$' + type] = h;
+  if (!delegated.has(type)) {
+    delegated.add(type);
+    document.addEventListener(type, dispatch);
+  }
+};
+
 // part of a multi-part attribute value: class="a ${x} b"
 export const str = v => ((v = resolve(v)) == null ? '' : v);
 

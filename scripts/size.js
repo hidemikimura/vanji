@@ -12,5 +12,5 @@ const measure = async (label, contents) => {
 };
 
 await measure('everything (public + internal)', `export * from './src/index.js'; export * from './src/internal.js';`);
-await measure('typical app (signal, each, mount + tmpl)', `export { signal, computed, each, mount } from './src/index.js'; export { template, insert, attr, effect, setAttr } from './src/internal.js';`);
-await measure('counter (signal, mount + tmpl)', `export { signal, mount } from './src/index.js'; export { template, insert } from './src/internal.js';`);
+await measure('typical app (signal, each, mount + tmpl)', `export { signal, computed, each, mount } from './src/index.js'; export { template, insert, attr, effect, setAttr, on } from './src/internal.js';`);
+await measure('counter (signal, mount + tmpl)', `export { signal, mount } from './src/index.js'; export { template, insert, on } from './src/internal.js';`);
