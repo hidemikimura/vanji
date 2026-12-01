@@ -25,9 +25,6 @@ export type Renderable =
   | Renderable[]
   | (() => Renderable);
 
-/** A value, or a function/signal returning it. Functions make the binding reactive. */
-export type MaybeReactive<T> = T | (() => T);
-
 /** Create a writable signal. */
 export function signal<T>(value: T): Signal<T>;
 export function signal<T = undefined>(): Signal<T | undefined>;
@@ -41,12 +38,6 @@ export function computed<T>(fn: () => T): ReadSignal<T>;
  */
 export function effect(fn: () => void | (() => void)): () => void;
 
-/**
- * O(1) selection for lists. `const isSelected = selector(selectedId)`; calling `isSelected(id)`
- * in a template hole re-runs only for the previously selected id and the newly selected id.
- */
-export function selector<T>(source: () => T): (key: T) => boolean;
-
 /** Group several writes so effects run once, after `fn` returns. */
 export function batch<T>(fn: () => T): T;
 
@@ -56,7 +47,7 @@ export function untrack<T>(fn: () => T): T;
 /** Create a scope that owns the effects created inside `fn`; call `dispose` to tear them down. */
 export function root<T>(fn: (dispose: () => void) => T): T;
 
-/** Run `fn` when the current scope (component, effect run, or each() row) is torn down. */
+/** Run `fn` when the current scope (component, effect run, or list row) is torn down. */
 export function onCleanup(fn: () => void): void;
 
 /** Run `fn` once after the current render work, when the component's DOM is in the document. */
@@ -68,29 +59,26 @@ export function onMount(fn: () => void): void;
  */
 export function html(strings: TemplateStringsArray, ...values: unknown[]): Node;
 
+/** Options of each(). `key`: a property name of the items, or a function of the item. Default: the item itself. */
+export interface EachOptions<T> {
+  key?: (keyof T & string) | ((item: T) => unknown);
+}
+
 /**
- * Keyed list rendering. `row` runs once per key; rows are moved (not re-rendered) on reorder,
- * and re-rendered only when the item for a key is a different object.
- * `index` is a signal and is only maintained when `row` declares the second parameter.
+ * Keyed list. Write it directly in a template hole: `${each(todos(), t => html`<li>…</li>`, { key: 'id' })}`.
+ * Items are plain values updated immutably: a replaced item updates its row; `index` is a plain number.
  */
 export function each<T>(
-  list: MaybeReactive<readonly T[] | null | undefined>,
-  key: (item: T, index: number) => unknown,
-  row: (item: T, index: ReadSignal<number>) => Renderable
-): () => Node[];
+  items: readonly T[] | null | undefined,
+  row: (item: T, index: number) => Renderable,
+  options?: EachOptions<T>
+): Renderable;
 
-/** Conditional rendering. A branch is rebuilt only when the truthiness of `cond()` flips. */
-export function when(cond: () => unknown, yes: () => Renderable, no?: () => Renderable): () => Renderable;
+/**
+ * Conditional content. Write it directly in a template hole: `${when(open(), html`<dialog>…</dialog>`)}`.
+ * A branch is rebuilt only when the truthiness of `cond` flips.
+ */
+export function when(cond: unknown, yes: Renderable, no?: Renderable): Renderable;
 
 /** Render a component into `target`, replacing its content. Returns an unmount function. */
 export function mount(component: (() => Renderable) | Node, target: Element | ShadowRoot): () => void;
-
-/**
- * Optional: register a component as a custom element.
- * `props` holds one signal per name in `attrs` (attribute values are `string | null`).
- */
-export function define<A extends string = never>(
-  tag: string,
-  component: (props: Record<A, ReadSignal<string | null>>, host: HTMLElement) => Renderable,
-  options?: { attrs?: readonly A[]; shadow?: boolean }
-): void;

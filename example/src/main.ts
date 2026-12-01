@@ -8,33 +8,34 @@ const Counter = (start = 0) => {
     <section>
       <h2>Counter</h2>
       <button @click=${() => count.update(n => n - 1)}>-</button>
-      <output>${count}</output>
+      <output>${count()}</output>
       <button @click=${() => count.update(n => n + 1)}>+</button>
-      <p>double: ${double}</p>
+      <p>double: ${double()}</p>
     </section>
   `;
 };
 
-// ---- Todo: keyed list with each(), per-row signals for fine-grained updates ----
+// ---- Todo: keyed list with each(); items are plain objects updated immutably ----
 interface Todo {
   id: number;
   title: string;
-  done: ReturnType<typeof signal<boolean>>;
+  done: boolean;
 }
 
 const Todos = () => {
   let nextId = 1;
   const todos = signal<Todo[]>([]);
   const text = signal('');
-  const remaining = computed(() => todos().filter(t => !t.done()).length);
+  const remaining = computed(() => todos().filter(t => !t.done).length);
 
   const add = (e: Event) => {
     e.preventDefault();
     const title = text().trim();
     if (!title) return;
-    todos.update(list => [...list, { id: nextId++, title, done: signal(false) }]);
+    todos.update(list => [...list, { id: nextId++, title, done: false }]);
     text.set('');
   };
+  const toggle = (id: number) => todos.update(list => list.map(t => (t.id === id ? { ...t, done: !t.done } : t)));
   const remove = (id: number) => todos.update(list => list.filter(t => t.id !== id));
 
   return html`
@@ -43,27 +44,23 @@ const Todos = () => {
       <form @submit=${add}>
         <input
           placeholder="What needs doing?"
-          .value=${text}
+          .value=${text()}
           @input=${(e: Event) => text.set((e.target as HTMLInputElement).value)}
         />
-        <button ?disabled=${() => !text().trim()}>Add</button>
+        <button ?disabled=${!text().trim()}>Add</button>
       </form>
       <ul>
-        ${each(todos, t => t.id, t => html`
-          <li class=${() => (t.done() ? 'done' : null)}>
+        ${each(todos(), t => html`
+          <li class=${t.done ? 'done' : ''}>
             <label>
-              <input type="checkbox" .checked=${t.done} @change=${() => t.done.update(d => !d)} />
+              <input type="checkbox" .checked=${t.done} @change=${() => toggle(t.id)} />
               ${t.title}
             </label>
             <button @click=${() => remove(t.id)} aria-label="Remove">x</button>
           </li>
-        `)}
+        `, { key: 'id' })}
       </ul>
-      ${when(
-        () => todos().length > 0,
-        () => html`<p>${remaining} remaining</p>`,
-        () => html`<p>Nothing to do.</p>`
-      )}
+      ${when(todos().length > 0, html`<p>${remaining()} remaining</p>`, html`<p>Nothing to do.</p>`)}
     </section>
   `;
 };

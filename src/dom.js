@@ -1,6 +1,6 @@
-// hayate DOM runtime. `template/insert/attr/...` are called by compiled templates
-// (imported from "hayate/internal"); `each/when/mount/define` are public.
-import { signal, computed, bind, root, untrack, onCleanup, scope, runIn, dispose } from './signals.js';
+// hayate DOM runtime. Everything here except `mount` is called by compiled templates
+// (imported from "hayate/internal"); `each` / `when` in a template hole compile to these.
+import { computed, bind, root, untrack, onCleanup, scope, runIn, dispose } from './signals.js';
 
 const isArray = Array.isArray;
 
@@ -96,7 +96,7 @@ const reconcile = (parent, a, b, end, head, tail) => {
 };
 
 // Put `v` where `cur` was. Returns what is now in the DOM: undefined | Node | Node[]
-const place = (parent, v, cur, marker) => {
+export const place = (parent, v, cur, marker) => {
   v = resolve(v);
   const t = typeof v;
   if (t === 'string' || t === 'number' || t === 'bigint') {
@@ -128,9 +128,6 @@ const hInsert = n => {
 };
 const hAttr = n => setAttr(n.a, n.b, n.f());
 const hBool = n => n.a.toggleAttribute(n.b, !!n.f());
-const hProp = n => {
-  n.a[n.b] = n.f();
-};
 
 /** Insert a value before `marker` (or as the only content of `parent`). Functions/arrays are reactive. */
 export const insert = (parent, value, marker = null) => {
@@ -150,74 +147,25 @@ export const bool = (el, name, v) => {
   typeof v === 'function' ? bind(hBool, v, el, name) : el.toggleAttribute(name, !!v);
 };
 
-export const prop = (el, name, v) => {
-  if (typeof v === 'function') bind(hProp, v, el, name);
-  else el[name] = v;
-};
-
-// --- event delegation ---
-// `@click=${h}` stores `h` on the element (el.$$click) and relies on one listener per event type on
-// `document`. The compiler only delegates bubbling, composed UI events, so they also reach `document`
-// from inside open shadow roots. Handlers run in bubbling order, see their element as `this` /
-// `currentTarget`, and stopPropagation() stops the outer ones. Unlike plain listeners, they run after
-// every native listener on the way up (`@click.native` registers a plain listener instead), and handlers
-// on disabled elements are skipped (as Solid does).
-const delegated = new Set();
-
-const dispatch = e => {
-  const key = '$$' + e.type, path = e.composedPath();
-  let node;
-  Object.defineProperty(e, 'currentTarget', { configurable: true, get: () => node });
-  try {
-    for (let i = 0; i < path.length; i++) {
-      node = path[i];
-      if (node === document) break;
-      const h = node[key];
-      if (h != null && node.disabled !== true) {
-        // like native listeners: one handler throwing must not stop the others; the error is still reported
-        try {
-          if (key + 'Data' in node) h.call(node, node[key + 'Data'], e); // @click=${[fn, data]}
-          else typeof h === 'function' ? h.call(node, e) : h.handleEvent(e);
-        } catch (x) {
-          setTimeout(() => {
-            throw x;
-          });
-        }
-        if (e.cancelBubble) break;
-      }
-    }
-  } finally {
-    delete e.currentTarget;
-  }
-};
-
-// on(el, type, h) or, for @type=${[fn, data]}, on(el, type, fn, data)
-export function on(el, type, h, data) {
-  el['$$' + type] = h;
-  if (arguments.length > 3) el['$$' + type + 'Data'] = data;
-  if (!delegated.has(type)) {
-    delegated.add(type);
-    document.addEventListener(type, dispatch);
-  }
-}
-
-// @type.native=${[fn, data]} (and non-delegated events): a plain listener that calls fn(data, e)
-export const bound = (fn, data) =>
-  function (e) {
-    return fn.call(this, data, e);
-  };
-
 // part of a multi-part attribute value: class="a ${x} b"
 export const str = v => ((v = resolve(v)) == null ? '' : v);
 
+/** A component call in a template hole, `${Card(x)}`: arguments are tracked, the component body is not. */
+export const c = (component, ...args) => untrack(() => component(...args));
+
 /**
- * Keyed list. A row is created once per key and reused while `item` stays the same object;
- * rows are moved, not re-rendered, when the order changes.
+ * Keyed list, for rows the compiler cannot turn into a fast list (src/list.js): each row has its own
+ * scope. A row is created once per key and reused while `item` stays the same object (a replaced
+ * item gets a new row); rows are moved, not re-rendered, when the order changes. When the row
+ * function takes an index, a row whose index changed is created again (the index is a plain number).
+ * Compiled from `${each(items, row, { key })}`: `list` is `() => items`.
  */
-export const each = (list, key, row) => {
-  const map = new Map(); // key -> row scope (v = item, a = DOM node(s), b = index signal, h = visit stamp)
+export const each = (list, row, opts, ix) => {
+  const k = opts && opts.key;
+  const key = k == null ? v => v : typeof k === 'function' ? k : v => v[k];
+  const map = new Map(); // key -> row scope (v = item, a = DOM node(s), b = index, h = visit stamp)
   let prev = [], prevItems = [], prevNodes = [], stamp = 0, multi = 0;
-  const withIndex = row.length > 1;
+  const withIndex = !!ix || row.length > 1; // ix: the compiler saw an index parameter (row.length misses defaults)
   onCleanup(() => {
     for (let i = 0; i < prev.length; i++) dispose(prev[i]);
   });
@@ -237,8 +185,9 @@ export const each = (list, key, row) => {
     // 1. unchanged head and tail: plain array compares, no row object is touched
     while (start < min && items[start] === prevItems[start]) start++;
     if (start === n && n === pn) return done(prevNodes, prevNodes, 0, 0);
-    while (end > start && pend > start && items[end - 1] === prevItems[pend - 1]) end--, pend--;
-    const head = start, tail = n - end, shift = n - pn;
+    // with an index, tail rows keep their index only when the length is unchanged
+    while (end > start && pend > start && (!withIndex || n === pn) && items[end - 1] === prevItems[pend - 1]) end--, pend--;
+    const head = start, tail = n - end;
     const mid = new Array(end - start), midNodes = new Array(end - start);
     // 2. inside the changed window: rows that only swapped ends (a <-> b) need no lookup either
     let s = start, e2 = end, pe = pend;
@@ -247,17 +196,15 @@ export const each = (list, key, row) => {
         mid[s - start] = prev[s];
         midNodes[s - start] = prevNodes[s];
         s++;
-      } else if (items[e2 - 1] === prevItems[pe - 1]) {
+      } else if (withIndex) break; // the moves below change indexes: rows are matched (and recreated) by key
+      else if (items[e2 - 1] === prevItems[pe - 1]) {
         e = mid[--e2 - start] = prev[--pe];
         midNodes[e2 - start] = prevNodes[pe];
-        if (withIndex) e.b.set(e2);
       } else if (items[s] === prevItems[pe - 1] && items[e2 - 1] === prevItems[s]) {
         e = mid[--e2 - start] = prev[s];
         midNodes[e2 - start] = prevNodes[s];
-        if (withIndex) e.b.set(e2);
         e = mid[s - start] = prev[--pe];
         midNodes[s - start] = prevNodes[pe];
-        if (withIndex) e.b.set(s);
         s++;
       } else break;
     }
@@ -268,13 +215,11 @@ export const each = (list, key, row) => {
       const item = items[i];
       k = key(item, i);
       e = fresh ? undefined : map.get(k);
-      if (e !== undefined && e.v === item && e.h !== stamp) {
-        if (withIndex) e.b.set(i);
-      } else {
+      if (e === undefined || e.v !== item || e.h === stamp || (withIndex && e.b !== i)) {
         e = scope();
         e.v = item;
-        if (withIndex) e.b = signal(i);
-        const r = runIn(e, row, item, e.b);
+        e.b = i;
+        const r = runIn(e, row, item, i);
         if (!single((e.a = r && r.nodeType === 11 ? [...r.childNodes] : r))) multi++;
         map.set(k, e);
       }
@@ -300,7 +245,6 @@ export const each = (list, key, row) => {
         seen.add(k);
       }
     }
-    if (withIndex && shift) for (i = pend; i < pn; i++) prev[i].b.set(i + shift);
     const from = prevNodes;
     // native copies for the untouched parts
     prev = prev.slice(0, head).concat(mid, prev.slice(pend));
@@ -311,10 +255,16 @@ export const each = (list, key, row) => {
   return () => untrack(diff, resolve(list) || []);
 };
 
-/** Conditional rendering. The branch is rebuilt only when the truthiness of `cond()` flips. */
+/**
+ * Conditional rendering. The branch is rebuilt only when the truthiness of the condition flips.
+ * Compiled from `${when(cond, yes, no)}`: every argument arrives as a function.
+ */
 export const when = (cond, yes, no) => {
-  const c = computed(() => !!cond());
-  return () => untrack(c() ? yes : no || (() => {}));
+  const c = computed(() => !!resolve(cond));
+  return () => {
+    const branch = c() ? yes : no;
+    return branch ? untrack(() => resolve(branch)) : undefined;
+  };
 };
 
 /** Render `component` into `target` (replacing its content). Returns an unmount function. */
@@ -327,31 +277,3 @@ export const mount = (component, target) =>
       target.textContent = '';
     };
   });
-
-/**
- * Optional: expose a component function as a custom element.
- * `component(props, host)` receives one signal per observed attribute.
- */
-export const define = (tag, component, { attrs = [], shadow = false } = {}) => {
-  customElements.define(
-    tag,
-    class extends HTMLElement {
-      static observedAttributes = attrs;
-      constructor() {
-        super();
-        this._p = {};
-        for (const a of attrs) this._p[a] = signal(null);
-      }
-      connectedCallback() {
-        const target = shadow ? this.shadowRoot || this.attachShadow({ mode: 'open' }) : this;
-        this._d = mount(() => component(this._p, this), target);
-      }
-      disconnectedCallback() {
-        this._d && this._d();
-      }
-      attributeChangedCallback(name, _, value) {
-        this._p[name].set(value);
-      }
-    }
-  );
-};

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { signal, computed, effect, batch, untrack, root, onCleanup, selector } from '../src/index.js';
+import { signal, computed, effect, batch, untrack, root, onCleanup } from '../src/index.js';
 
 test('signal read / write / update / peek', () => {
   const s = signal(1);
@@ -139,33 +139,6 @@ test('effect loop is reported instead of hanging', () => {
   const a = signal(0), b = signal(0);
   effect(() => b.set(a() + 1));
   assert.throws(() => effect(() => a.set(b() + 1)), /effect loop/);
-});
-
-test('selector notifies only the previous and the new key', () => {
-  const selected = signal(1);
-  const is = selector(selected);
-  const runs = [0, 0, 0, 0];
-  const seen = [];
-  for (const id of [1, 2, 3]) effect(() => { seen[id] = is(id); runs[id]++; });
-  assert.deepEqual(seen.slice(1), [true, false, false]);
-  selected.set(3);
-  assert.deepEqual(seen.slice(1), [false, false, true]);
-  assert.deepEqual(runs.slice(1), [2, 1, 2]);
-  selected.set(99);
-  assert.deepEqual(runs.slice(1), [2, 1, 3]);
-});
-
-test('selector forgets keys whose observers are gone', () => {
-  const selected = signal(-1);
-  const is = selector(selected);
-  let live = 0;
-  for (let round = 0; round < 50; round++) {
-    const stops = [];
-    for (let i = 0; i < 100; i++) stops.push(effect(() => { is(round * 100 + i); live++; }));
-    stops.forEach(s => s());
-  }
-  selected.set(4999); // must not run disposed effects
-  assert.equal(live, 5000);
 });
 
 test('many observers on one signal, added and removed', () => {

@@ -22,10 +22,22 @@ test('aliased and namespace imports', () => {
   assert.match(compile("import * as H from 'hayate'; H.html`<p></p>`;").code, /_tmpl\$0\(\)/);
 });
 
-test('arrow literals are inlined into effects', () => {
-  const out = c('const s = signal(0); html`<p class=${() => s()} .title=${() => s()}></p>`;');
-  assert.match(out.code, /_\$effect\(\(\) => \{ _\$setAttr\(_r, "class", \(s\(\)\)\); \}\)/);
-  assert.match(out.code, /_r\.title = \(s\(\)\)/);
+test('the rule in the output: a hole that calls a function becomes an effect, others are set once', () => {
+  const out = c('const s = signal(0); const k = "x"; html`<p class=${s() ? "a" : "b"} title=${k} .cb=${k} .v=${s()} ?hidden=${s() > 1}>${s()}|${k}</p>`;');
+  assert.match(out.code, /_\$effect\(\(\) => \{ _\$setAttr\(_\$\$r, "class", \(s\(\) \? "a" : "b"\)\); \}\)/);
+  assert.match(out.code, /_\$attr\(_\$\$r, "title", k\)/);
+  assert.match(out.code, /_\$\$r\.cb = k;/);
+  assert.match(out.code, /_\$effect\(\(\) => \{ _\$\$r\.v = \(s\(\)\); \}\)/);
+  assert.match(out.code, /_\$effect\(\(\) => \{ _\$\$r\.toggleAttribute\("hidden", !!\(s\(\) > 1\)\); \}\)/);
+  assert.match(out.code, /_\$insert\(_\$\$r, \(\) => \(s\(\)\), _\$\$e0\)/);
+  assert.match(out.code, /_\$insert\(_\$\$r, k, _\$\$e1\)/);
+  assert.deepEqual(out.warnings, []);
+});
+
+test('component calls are wrapped so their body runs untracked; old arrow holes are inlined', () => {
+  const out = c('const s = signal(0); html`<div>${Card(s(), ...rest)}<i class=${() => s()}></i></div>`;');
+  assert.match(out.code, /_\$insert\(_\$\$r, \(\) => \(_\$c\(Card, s\(\), \.\.\.rest\)\), _\$\$e0\)/);
+  assert.match(out.code, /_\$effect\(\(\) => \{ _\$setAttr\(_\$\$e1, "class", \(s\(\)\)\); \}\)/);
 });
 
 test('errors are located and actionable', () => {
@@ -42,12 +54,9 @@ test('errors are located and actionable', () => {
   fails('const a: number = 1; html`<p></p>`;', /expects plain JavaScript/);
 });
 
-test('lint: a signal called directly in a hole is reported', () => {
-  const out = c('const n = signal(0); const d = computed(() => n() * 2);\nhtml`<p title=${d()}>${n()} ${() => n()} ${n} ${n.peek()}</p>`;');
-  assert.equal(out.warnings.length, 2);
-  assert.match(out.warnings[0].message, /`d\(\)` in attribute "title" is read once/);
-  assert.match(out.warnings[1].message, /\$\{n\}/);
-  assert.equal(out.warnings[1].line, 3);
+test('events: a plain addEventListener; modifiers are rejected with a hint', () => {
+  assert.match(c('const f = () => {}; html`<a @click=${f} @my-event=${f}></a>`;').code, /_\$\$r\.addEventListener\("click", f\); _\$\$r\.addEventListener\("my-event", f\);/);
+  fails('html`<a @click.once=${() => {}}></a>`;', /Unknown modifier "\.once" in "@click\.once"[\s\S]*hint:.*preventDefault/);
 });
 
 test('comments are dropped, self-closing tags are allowed, quotes are normalised', () => {

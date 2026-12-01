@@ -1,6 +1,6 @@
 # hayate — complete reference for AI assistants
 
-hayate is a tiny UI framework: Lit-style html`` templates + signals, compiled at build time.
+hayate is a tiny UI framework: html`` templates + signals, compiled at build time.
 This file is the whole API. If something is not listed here, it does not exist.
 
 ## Setup (build step is required)
@@ -13,30 +13,29 @@ This file is the whole API. If something is not listed here, it does not exist.
 
 1. html`...` returns a REAL DOM node, created once. There is no re-render and no virtual DOM.
 2. A component is a plain function that returns that node. It runs ONCE.
-3. THE ONE RULE: in a template hole, a FUNCTION is reactive, a plain value is static.
-   A signal is a function, so pass the signal itself.
+3. THE RULE: a template hole whose expression CALLS A FUNCTION is reactive; anything else is set once.
+   Read signals by calling them, as you would anywhere else.
 
     const count = signal(0);
-    html`<p>${count}</p>`               // reactive  (signal = function)
-    html`<p>${() => count() * 2}</p>`   // reactive  (function)
-    html`<p>${count()}</p>`             // STATIC snapshot — compiler warns. Almost always a bug.
+    html`<p>${count()}</p>`                        // reactive: updates when count changes
+    html`<p class=${count() > 2 ? 'big' : ''}>`    // reactive
+    html`<p>${total()}</p>`                        // reactive, also for signals read inside total()
+    html`<p>${'static'} ${someVariable}</p>`       // set once (no call)
 
-## Public API (14 functions, all from 'hayate')
+## Public API (12 exports, all from 'hayate')
 
-    signal(v)            -> s          s() read · s.set(v) · s.update(fn) · s.peek() untracked read
-    computed(fn)         -> c          c() read · c.peek()   (lazy, cached, read-only)
-    effect(fn)           -> stop()     runs now + after each change; fn may return a cleanup function
-    batch(fn)                          several writes, one update
-    untrack(fn)                        read without subscribing
-    onCleanup(fn)                      when the current component / effect run / each row is torn down
-    onMount(fn)                        once, after the component's DOM is in the document
-    root(fn(dispose))                  manual ownership scope (rarely needed)
-    selector(source)     -> is(key)    O(1) "is this row selected": const isSel = selector(selectedId)
-    html`...`            -> Node       template
-    each(list, key, row) -> hole value keyed list:  each(todos, t => t.id, (t, index) => html`<li>…</li>`)
-    when(cond, yes, no?) -> hole value conditional: when(() => user(), () => html`…`, () => html`…`)
-    mount(Component, el) -> unmount()  replaces el's content
-    define(tag, Component, { attrs, shadow })   optional custom-element wrapper
+    signal(v)              -> s          s() read · s.set(v) · s.update(fn) · s.peek() untracked read
+    computed(fn)           -> c          c() read · c.peek()   (lazy, cached, read-only)
+    effect(fn)             -> stop()     runs now + after each change; fn may return a cleanup function
+    batch(fn)                            several writes, one update
+    untrack(fn)                          read without subscribing
+    onCleanup(fn)                        when the current component / effect run / list row is torn down
+    onMount(fn)                          once, after the component's DOM is in the document
+    root(fn(dispose))                    manual ownership scope (rarely needed)
+    html`...`              -> Node       template
+    each(items, row, { key })            keyed list, ONLY directly in a hole: ${each(todos(), t => html`<li>…</li>`, { key: 'id' })}
+    when(cond, yes, no?)                 conditional, ONLY directly in a hole: ${when(open(), html`<dialog>…</dialog>`)}
+    mount(Component, el)   -> unmount()  replaces el's content
 
 ## Template syntax
 
@@ -44,72 +43,66 @@ This file is the whole API. If something is not listed here, it does not exist.
     <a href=${url}>                 attribute            null or undefined removes it
     <p class="item ${cls}">         attribute with static text + holes
     <button ?disabled=${flag}>      boolean attribute
-    <input .value=${text}>          DOM property
-    <button @click=${handler}>      event handler (delegated, see Events; the hole is never called reactively)
-    <button @click.native=${h}>     plain addEventListener on the element
-    <a @click=${[select, row.id]}>  handler + data: calls select(row.id, event); no closure per element
+    <input .value=${text()}>        DOM property (a function without a call is passed as the value: .onDone=${callback})
+    <button @click=${handler}>      event listener (plain addEventListener; never reactive)
     <div ref=${el => (node = el)}>  element reference, called once at creation
-
-Every hole except @event and ref follows THE ONE RULE (function = reactive).
-
-## Events
-
-@click, @dblclick, @auxclick, @contextmenu, @input, @beforeinput, @keydown, @keyup, @pointer{down,up,move,over,out},
-@mouse{down,up,move,over,out}, @focusin and @focusout are delegated: one listener per type on `document`, no listener
-per element. Handlers run from the target outwards, with `this` / e.currentTarget set to their element, and
-e.stopPropagation() stops the outer hayate handlers. Handlers on disabled elements are skipped, and a handler
-that throws does not stop the others (the error is still reported). Every other event (focus, blur, change, submit, scroll,
-custom events, ...) and any @event.native uses a plain addEventListener on the element.
-
-Differences from plain listeners (use @event.native when one of these matters):
-- a delegated handler runs after ALL native listeners on its ancestors, and does not run if one of them calls
-  stopPropagation();
-- it only runs while the element is inside `document` (detached elements and closed shadow roots get nothing).
-
-Handler with data: @click=${[fn, data]} calls fn(data, event) (this = the element). Both forms are fine; in long
-lists prefer [fn, data] with a shared fn, because it creates no closure per row (about 54 bytes less per row
-with two handlers). It must be an array literal with exactly two items, and works with .native and every event.
-
-    const select = id => selected.set(id);                        // defined once, outside the row
-    const Row = r => html`<tr><td><a @click=${[select, r.id]}>${r.label}</a></td></tr>`;
 
 ## Components and composition
 
-    const Greeting = (name) => html`<h1>Hello ${name}</h1>`;      // args are plain JS
-    const App = () => html`<main>${Greeting('Ada')}</main>`;      // call it inside a hole
+    const Greeting = (name) => html`<h1>Hello ${name()}</h1>`;   // a component is a function
+    const App = () => html`<main>${Greeting(user)}</main>`;      // call it inside a hole
     mount(App, document.getElementById('app'));
 
-Pass signals (not their values) as arguments when the child must react:  Greeting(nameSignal)
+A component call in a hole runs once; its body is not tracked. Pass a signal (user, not user()) when
+the child must update: Greeting(user) reads user() itself. Greeting(user()) also works but creates the
+whole component again whenever user changes.
+
+## Lists
+
+    const todos = signal([{ id: 1, title: 'a', done: false }]);
+    html`<ul>${each(todos(), t => html`
+      <li class=${t.done ? 'done' : ''}>
+        <input type="checkbox" .checked=${t.done} @change=${() => toggle(t.id)} />
+        ${t.title}
+      </li>`, { key: 'id' })}</ul>`
+    const toggle = id => todos.update(l => l.map(t => (t.id === id ? { ...t, done: !t.done } : t)));
+
+- items are plain objects, updated IMMUTABLY: replace an item object to update its row. The row's DOM is
+  kept and only the changed parts are written. Mutating an item (t.done = true) changes nothing on screen.
+- key: a property name ('id') or a function (t => t.id). Without a key, the item itself is the key.
+- row receives (item, index); index is a plain number and stays correct when rows move.
+- Selection is cheap however long the list is: `class=${selected() === row.id ? 'on' : ''}` touches only
+  the old and the new row when `selected` changes (when key is that property).
+- Fastest rows: one root element per row; holes that read item fields directly. Holes that call functions
+  still work (an effect per row). Rows with nested templates, components or a block body are supported too
+  (a scope per row; a replaced item re-creates that row).
+
+## Conditionals
+
+    ${when(open(), html`<dialog>…</dialog>`)}                 // rebuilds only when open() flips true <-> false
+    ${when(user(), html`<p>Hi</p>`, html`<p>Sign in</p>`)}
+    ${open() ? html`<b>a</b>` : html`<i>b</i>`}               // also valid: rebuilds on every change of open()
+
+## Events
+
+@event is a plain addEventListener: native order, stopPropagation and currentTarget behave as in the DOM.
+Inside list rows, every @event is handled by ONE capture listener per event type on the list's parent element
+instead of one per row. Row handlers run from the target outwards, get `this` / e.currentTarget = their
+element, see the row's current item, and run BEFORE the parent's own listeners (so a row's
+e.stopPropagation() stops them). Events that do not bubble (focus, mouseenter, …) reach only the handler on
+their target. Handlers on disabled elements are skipped. A listener you add yourself with addEventListener on
+an element inside a row runs after the row handlers.
+
+## Two-way input
+
+    const text = signal('');
+    html`<input .value=${text()} @input=${e => text.set(e.target.value)}>`
 
 ## State updates are immutable
 
     todos.update(list => [...list, item]);          // correct
     todos().push(item);                             // WRONG: nothing updates
     user.update(u => ({ ...u, name: 'x' }));        // correct
-
-For lists, put signals inside the items for cheap per-row updates:
-
-    const todo = { id: 1, title: 'x', done: signal(false) };
-    each(todos, t => t.id, t => html`<li class=${() => (t.done() ? 'done' : null)}>${t.title}</li>`)
-
-each(): a row is rebuilt only when the object for its key is replaced. `item` is a plain value;
-`index` (2nd parameter) is a signal: write ${index}, not ${index()}.
-
-Selected row (only the old and the new row update, however long the list is):
-
-    const selectedId = signal(null);
-    const isSelected = selector(selectedId);
-    each(rows, r => r.id, r => html`<tr class=${() => (isSelected(r.id) ? 'selected' : null)}>…</tr>`)
-
-## Conditionals
-
-    ${when(() => open(), () => html`<dialog>…</dialog>`)}     // preferred: rebuilds only on true<->false
-    ${() => (open() ? html`<b>a</b>` : html`<i>b</i>`)}       // also valid: rebuilds on every change of open()
-
-## Two-way input
-
-    const text = signal('');
-    html`<input .value=${text} @input=${e => text.set(e.target.value)}>`
 
 ## Rules the compiler enforces (errors include a hint)
 
@@ -118,24 +111,19 @@ Selected row (only the old and the new row update, however long the list is):
 - No dynamic tag names, no attribute spread, no holes inside <textarea>/<style>/<script>/<title>.
 - <tr> must be inside <tbody>/<thead>/<tfoot>; no block elements inside <p>; no nested <a>/<button>/<form>.
 - No `await` directly inside a hole.
-- @event, .prop, ?bool and ref take exactly one unquoted hole.
-- The only event modifier is .native (@click.native).
-- An array in @event must be a literal pair: @click=${[fn, data]}.
+- @event, .prop, ?bool and ref take exactly one unquoted hole. Event modifiers (@click.once) do not exist.
+- each() and when() only directly as the content of a hole; each takes (items, row, { key }).
 
 ## Common mistakes
 
-    ${count()}                        -> ${count}  or  ${() => count()}
-    ${items().map(Row)}               -> ${() => items().map(Row)}  or better  ${each(items, i => i.id, Row)}
-    class=${active() ? 'on' : ''}     -> class=${() => (active() ? 'on' : '')}
+    todos().push(x) / t.done = true   -> todos.update(l => [...l, x]) / replace the item object
+    each(todos, t => t.id, Row)        -> each(todos(), Row, { key: 'id' })   (items first, key in options)
+    const list = each(…)               -> write each(…) directly in the hole
     promise.then(data.set)            -> promise.then(v => data.set(v))   (set/update/peek must be called on the signal)
-    .onDone=${callback}               -> .onDone=${() => callback}   (a function hole is CALLED; wrap to pass a function as a value)
     effect(() => b.set(a() * 2))      -> const b = computed(() => a() * 2)   (derive, do not sync signals by hand)
-    expecting a component to re-run   -> it never does; put changing parts in function holes
+    expecting a component to re-run   -> it never does; put changing parts in holes that call signals
     async updates                     -> none: the DOM is already updated when set() returns
-    el.addEventListener + stopPropagation on an ancestor to block an @click below
-                                      -> it cannot (delegated handlers run later); use @click.native on the inner one
-    @click=${[fn, data]} with fn(e, data)
-                                      -> the data comes FIRST: fn(data, e)
+    ${row.label} where label is a signal  -> ${row.label()} (in a list row, a function that is not called is read once)
 
 ## Whitespace
 
@@ -143,4 +131,5 @@ A whitespace run containing a newline is removed next to a tag and becomes one s
 <pre> and <textarea> are untouched.
 
 ## Not included (do not invent): JSX, virtual DOM, lifecycle hooks other than onMount/onCleanup,
-context/provide-inject, stores, router, SSR/hydration, directives, slots helpers, two-way binding sugar.
+context/provide-inject, stores, router, SSR/hydration, custom elements, directives, slots helpers,
+two-way binding sugar, event modifiers.

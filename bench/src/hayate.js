@@ -1,25 +1,27 @@
-import { html, signal, selector, each, mount, batch } from 'hayate';
+import { html, signal, each, mount } from 'hayate';
 import { label, newId, install } from './common.js';
 
+// Rows are plain objects updated immutably (a replaced row object updates its <tr> in place).
 const rows = signal([]);
 const selected = signal(0);
-const isSelected = selector(selected);
-const build = n => Array.from({ length: n }, () => ({ id: newId(), label: signal(label()) }));
+const build = n => Array.from({ length: n }, () => ({ id: newId(), label: label() }));
+const remove = row => rows.update(l => l.filter(x => x !== row));
 
-const Row = r => html`
-  <tr class=${() => (isSelected(r.id) ? 'danger' : null)}>
-    <td class="col-md-1">${r.id}</td>
-    <td class="col-md-4"><a @click=${() => selected.set(r.id)}>${r.label}</a></td>
-    <td class="col-md-1"><a @click=${() => rows.update(l => l.filter(x => x !== r))}>x</a></td>
-    <td class="col-md-6"></td>
-  </tr>`;
-
-mount(() => html`<table><tbody>${each(rows, r => r.id, Row)}</tbody></table>`, document.getElementById('app'));
+mount(
+  () => html`<table><tbody>${each(rows(), row => html`
+    <tr class=${selected() === row.id ? 'danger' : ''}>
+      <td class="col-md-1">${row.id}</td>
+      <td class="col-md-4"><a @click=${() => selected.set(row.id)}>${row.label}</a></td>
+      <td class="col-md-1"><a @click=${() => remove(row)}>x</a></td>
+      <td class="col-md-6"></td>
+    </tr>`, { key: 'id' })}</tbody></table>`,
+  document.getElementById('app')
+);
 
 install({
   run: n => rows.set(build(n)),
   add: n => rows.update(l => l.concat(build(n))),
-  update: () => batch(() => { const l = rows(); for (let i = 0; i < l.length; i += 10) l[i].label.update(s => s + ' !!!'); }),
+  update: () => rows.update(l => l.map((r, i) => (i % 10 ? r : { ...r, label: r.label + ' !!!' }))),
   select: i => selected.set(rows()[i].id),
   swap: () => rows.update(l => { const c = l.slice(); [c[1], c[998]] = [c[998], c[1]]; return c; }),
   remove: i => rows.update(l => l.filter((_, k) => k !== i)),

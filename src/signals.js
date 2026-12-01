@@ -116,6 +116,11 @@ const update = n => {
   }
 };
 
+/** Internal: run computation `n` again now (a list row's effects after its item was replaced). */
+export const rerun = n => {
+  if (n.f) update(n);
+};
+
 // Bring a computation up to date (only recomputes when a source really changed).
 const refresh = n => {
   if (n.s === CHECK) {
@@ -276,36 +281,4 @@ export const onMount = fn => {
   queueMicrotask(() => {
     if (o === null || !o.x) runIn(o, fn);
   });
-};
-
-/**
- * O(1) selection. `const isSelected = selector(selectedId)`; then `isSelected(id)` inside a
- * template hole re-runs only for the id that was selected and the id that is selected now.
- */
-export const selector = source => {
-  const subs = new Map();
-  let cur, limit = 64;
-  render(() => {
-    const v = source();
-    if (v !== cur) {
-      const a = subs.get(cur), b = subs.get(v);
-      cur = v;
-      if (a !== undefined) mark(a, DIRTY);
-      if (b !== undefined) mark(b, DIRTY);
-    }
-  });
-  return key => {
-    if (observer !== null) {
-      let n = subs.get(key);
-      if (n === undefined) {
-        if (subs.size >= limit) {
-          for (const [k, m] of subs) if (m.obs === null) subs.delete(k);
-          limit = subs.size * 2 + 64;
-        }
-        subs.set(key, (n = { obs: null }));
-      }
-      track(n);
-    }
-    return key === cur;
-  };
 };
