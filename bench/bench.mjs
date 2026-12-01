@@ -1,13 +1,13 @@
 // Speed: every sample is a fresh page (no state carried between samples). Prints medians.
 //   node bench.mjs [samples=7] [caseFilter]      env: IMPLS=hayate,lit  CASES=0,1,2  CHROME_PATH  OUT
-import { chromium } from 'playwright';
+import { launch } from './browser.mjs';
 import { preview } from 'vite';
 import { appendFileSync } from 'node:fs';
 const N = +(process.argv[2] || 7), filter = process.argv[3] || '';
 const impls = (process.env.IMPLS || 'vanilla,hayate,lit,solid,svelte').split(',');
-const exe = process.env.CHROME_PATH;
 const server = await preview({ preview: { port: 4195 }, logLevel: 'silent' });
-const browser = await chromium.launch({ ...(exe ? { executablePath: exe } : {}), args: ['--no-sandbox'] });
+const browser = await launch();
+console.error('browser', browser.version());
 const median = xs => xs.slice().sort((a, b) => a - b)[xs.length >> 1];
 const sample = async (impl, name) => {
   const page = await browser.newPage();
@@ -30,7 +30,7 @@ for (const name of names) {
   // rotate the order each round so no implementation always runs first
   for (let k = 0; k < n; k++) for (let j = 0; j < impls.length; j++) { const impl = impls[(j + k) % impls.length]; r[impl].push(await sample(impl, name)); }
   const row = { case: name };
-  for (const impl of impls) for (const m of ['script', 'total']) row[`${impl}_${m}`] = +median(r[impl].map(x => x[m])).toFixed(2);
+  for (const impl of impls) for (const m of ['script', 'total']) row[`${impl}_${m}`] = +median(r[impl].map(x => x[m])).toFixed(3); // the timer ticks in 5µs steps (cross-origin isolated)
   console.log(JSON.stringify(row));
   if (process.env.OUT) appendFileSync(process.env.OUT, JSON.stringify(row) + '\n');
 }

@@ -1,11 +1,8 @@
 // Memory after rendering N rows, measured from a fresh page after forced GC.
-import { chromium } from 'playwright';
+import { launch } from './browser.mjs';
 import { preview } from 'vite';
-const exe = process.env.CHROME_PATH;
 const server = await preview({ preview: { port: 4196 }, logLevel: 'silent' });
-// The default headless binary (chrome-headless-shell) rejects measureUserAgentSpecificMemory, so use
-// the full Chromium build in headless mode. It needs `npx playwright install chromium`.
-const browser = await chromium.launch({ ...(exe ? { executablePath: exe } : { channel: 'chromium' }), args: ['--no-sandbox', '--enable-blink-features=ForceEagerMeasureMemory'] });
+const browser = await launch(['--enable-blink-features=ForceEagerMeasureMemory']);
 console.error('browser', browser.version());
 const gcMetrics = async cdp => {
   for (let i = 0; i < 3; i++) await cdp.send('HeapProfiler.collectGarbage');

@@ -1,8 +1,8 @@
 // What does the browser do in the forced layout? (style recalc element counts, layout object counts)
-import { chromium } from 'playwright';
+import { launch } from './browser.mjs';
 import { preview } from 'vite';
 await preview({ preview: { port: 4200 }, logLevel: 'silent' });
-const browser = await chromium.launch({ args: ['--no-sandbox'] });
+const browser = await launch();
 const run = async (impl, prepCase, fnSrc) => {
   const page = await browser.newPage();
   await page.goto(`http://localhost:4200/${impl}.html`);

@@ -1,8 +1,7 @@
 // Framework-free experiment: build the same 1,000-row table in different ways and time the forced layout.
 // Each variant changes ONE thing relative to "base". One fresh page per sample.
-import { chromium } from 'playwright';
-const exe = process.env.CHROME_PATH;
-const browser = await chromium.launch({ ...(exe ? { executablePath: exe } : {}), args: ['--no-sandbox'] });
+import { launch } from './browser.mjs';
+const browser = await launch();
 const pageSrc = `<!doctype html><html><head><meta charset="utf-8"><style>td{padding:4px}.danger{background:#fdd}</style></head>
 <body><div id="app"><table><tbody></tbody></table></div><script>
 const A=['pretty','large','big','small','tall','short','long','handsome','plain','quaint','clean','elegant','easy','angry','crazy','helpful','mushy','odd','unsightly','adorable','important','inexpensive','cheap','expensive','fancy'];

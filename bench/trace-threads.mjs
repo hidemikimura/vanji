@@ -1,9 +1,8 @@
 // On a 1-core machine: which OTHER threads are busy while the main thread scripts + lays out "create 1,000 rows"?
-import { chromium } from 'playwright';
+import { launch } from './browser.mjs';
 import { preview } from 'vite';
 await preview({ preview: { port: 4202 }, logLevel: 'silent' });
-const exe = process.env.CHROME_PATH;
-const browser = await chromium.launch({ ...(exe ? { executablePath: exe } : {}), args: ['--no-sandbox'] });
+const browser = await launch();
 const cats = ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'blink', 'v8', 'disabled-by-default-v8.compile', 'disabled-by-default-v8.gc', 'toplevel', 'cc', 'gpu', 'viz', 'disabled-by-default-v8.turbofan', 'disabled-by-default-v8.maglev'];
 const totals = {};
 for (const impl of (process.argv[2] || 'hayate,lit').split(',')) for (let rep = 0; rep < +(process.argv[3] || 4); rep++) {

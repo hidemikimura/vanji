@@ -1,11 +1,10 @@
 // CPU profile of one operation (unminified build), aggregated over several fresh pages.
 //   node profile.mjs "remove 1 row" hayate,svelte [pages=6]
-import { chromium } from 'playwright';
+import { launch } from './browser.mjs';
 import { preview } from 'vite';
 const [caseName, implList = 'hayate', pages = '6'] = process.argv.slice(2);
-const exe = process.env.CHROME_PATH;
 await preview({ build: { outDir: 'dist-prof' }, preview: { port: 4198 }, logLevel: 'silent' });
-const browser = await chromium.launch({ ...(exe ? { executablePath: exe } : {}), args: ['--no-sandbox'] });
+const browser = await launch();
 for (const impl of implList.split(',')) {
   const self = new Map(); let script = 0, total = 0;
   for (let k = 0; k < +pages; k++) {

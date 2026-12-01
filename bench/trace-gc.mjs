@@ -1,9 +1,8 @@
 // What else runs on the main thread while "create 1,000 rows" is scripted and laid out? (GC, etc.)
-import { chromium } from 'playwright';
+import { launch } from './browser.mjs';
 import { preview } from 'vite';
 await preview({ preview: { port: 4201 }, logLevel: 'silent' });
-const exe = process.env.CHROME_PATH;
-const browser = await chromium.launch({ ...(exe ? { executablePath: exe } : {}), args: ['--no-sandbox'] });
+const browser = await launch();
 const cats = ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'blink', 'blink_gc', 'disabled-by-default-blink_gc', 'v8', 'v8.gc', 'disabled-by-default-v8.gc', 'toplevel'];
 for (const impl of (process.argv[2] || 'hayate,lit').split(',')) for (let rep = 0; rep < +(process.argv[3] || 2); rep++) {
   const page = await browser.newPage();
