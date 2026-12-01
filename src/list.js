@@ -96,14 +96,19 @@ export const list = (parent, marker, items, spec) => {
       return;
     }
     // 1. unchanged (same key) head and tail; replaced items are patched in place
-    let ns = 0, os = 0, ne = n, oe = pn;
-    while (ns < ne && os < oe && same(items[ns], prev[os])) {
-      if (items[ns] !== prev[os]) refresh(recs[os], items[ns], ns);
+    // (identity is checked inline: most items are unchanged, so the key is rarely needed)
+    let ns = 0, os = 0, ne = n, oe = pn, a, b;
+    while (ns < ne && os < oe) {
+      if ((a = items[ns]) !== (b = prev[os])) {
+        if (keyOf(a) !== keyOf(b)) break;
+        refresh(recs[os], a, ns);
+      }
       ns++, os++;
     }
-    while (ns < ne && os < oe && same(items[ne - 1], prev[oe - 1])) {
+    while (ns < ne && os < oe) {
+      if ((a = items[ne - 1]) !== (b = prev[oe - 1]) && keyOf(a) !== keyOf(b)) break;
       ne--, oe--;
-      if (items[ne] !== prev[oe] || (ix && ne !== oe)) refresh(recs[oe], items[ne], ne);
+      if (a !== b || (ix && ne !== oe)) refresh(recs[oe], a, ne);
     }
     if (ns === ne && os === oe) {
       prev = items.slice();

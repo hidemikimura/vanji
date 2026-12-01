@@ -21,7 +21,12 @@ mount(
 install({
   run: n => rows.set(build(n)),
   add: n => rows.update(l => l.concat(build(n))),
-  update: () => rows.update(l => l.map((r, i) => (i % 10 ? r : { ...r, label: r.label + ' !!!' }))),
+  update: () =>
+    rows.update(l => {
+      const c = l.slice();
+      for (let i = 0; i < c.length; i += 10) c[i] = { ...c[i], label: c[i].label + ' !!!' };
+      return c;
+    }),
   select: i => selected.set(rows()[i].id),
   swap: () => rows.update(l => { const c = l.slice(); [c[1], c[998]] = [c[998], c[1]]; return c; }),
   remove: i => rows.update(l => l.filter((_, k) => k !== i)),
