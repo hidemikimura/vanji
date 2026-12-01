@@ -4,7 +4,7 @@ Lit 風の `html` 記法 + シグナル + 事前コンパイルの、超軽量 U
 
 - **ビルド必須**: `html` テンプレートはビルド時に「テンプレート複製 + ノード直接参照 + エフェクト」へ変換される。実行時のテンプレート解析・差分比較なし
 - **軽量**: ランタイム全体で gzip 約 3.8KB（リスト付きの典型的なアプリで約 3.1KB、カウンター程度なら約 2.2KB）。`npm run size` で計測
-- **省メモリ**: 1,000 行の表の合計メモリは、比較した 4 つ（lit-html / Solid / Svelte）の中で最小（下記ベンチマーク）
+- **省メモリ**: 1,000 行・10,000 行の表の合計メモリ（JS + Blink のヒープ）は、比較した 4 つ（lit-html / Solid / Svelte）の中で最小（下記ベンチマーク）
 - **WebComponents は任意**: コンポーネントは DOM を返すただの関数。必要なら `define()` で Custom Element 化
 - **AI が扱いやすい**: 公開 API は 14 関数、ルールは 1 つ、誤りはコンパイル時に修正案つきで報告。全仕様は `llms.txt` 1 ファイル
 - 対象外: Lit 互換、SSR / ハイドレーション
@@ -129,7 +129,7 @@ cd example && npm install && npm run dev
 cd bench && npm install && npx playwright install chromium && npx vite build
 node check.mjs        # 5 実装が同じ DOM 結果になるか
 node bench.mjs 9      # 速度（サンプルごとに新しいページ、中央値）。IMPLS=hayate,solid で対象を絞れる
-node memory.mjs       # メモリ（強制 GC 後）
+node memory.mjs       # メモリ（強制 GC 後。V8 の JS ヒープ + Blink のヒープ）
 ```
 
 ## ベンチマーク（素の JS / lit-html / Solid / Svelte と比較）
@@ -166,14 +166,19 @@ node memory.mjs       # メモリ（強制 GC 後）
 | 1,000 行クリア | 1.50 | 1.62 | 2.15 | 1.64 | 1.84 |
 | 10,000 行作成 | 111.4 | 117.2 | 132.1 | 116.7 | 123.8 |
 
-メモリ（描画・レイアウト後に強制 GC してからの増分。環境は上と同じ。`memory.mjs` を 3 回実行した中央値で、ばらつきは ±10KB 以内）:
+メモリ（描画・レイアウト後に強制 GC してからの増分。環境は上と同じ。`memory.mjs` を 3 回実行した中央値で、ばらつきは lit-html の 1,000 行（±170KB）を除いて ±11KB 以内）。
+「合計」は V8 の JS ヒープと Blink のヒープ（DOM ノード・イベントリスナーなど。CDP の `Runtime.getHeapUsage` の embedderHeapUsedSize）の和です:
 
 | 指標 | 素の JS | hayate | lit-html | Solid | Svelte |
 | --- | --- | --- | --- | --- | --- |
-| 1,000 行: 合計（JS + DOM） | 1,137KB | 1,655KB | 2,365KB | 1,970KB | 2,437KB |
-| 1,000 行: JS ヒープ | 221KB | 743KB | 744KB | 1,057KB | 1,514KB |
+| 1,000 行: 合計（JS + Blink） | 7,606KB | 8,367KB | 9,271KB | 8,541KB | 8,890KB |
+| 1,000 行: うち JS ヒープ | 221KB | 743KB | 745KB | 1,057KB | 1,513KB |
+| 1,000 行: うち Blink ヒープ | 7,385KB | 7,624KB | 8,525KB | 7,484KB | 7,375KB |
 | 1,000 行: DOM ノード数 | 10,000 | 9,900 | 20,000 | 10,000 | 10,000 |
-| 10,000 行: 合計（JS + DOM） | 10,921KB | 16,221KB | 23,508KB | 19,009KB | 22,596KB |
+| 10,000 行: 合計（JS + Blink） | 72,458KB | 77,746KB | 89,407KB | 81,625KB | 84,108KB |
+| 10,000 行: うち JS ヒープ | 1,703KB | 6,845KB | 7,090KB | 9,620KB | 13,202KB |
+| 10,000 行: うち Blink ヒープ | 70,755KB | 70,901KB | 82,317KB | 72,005KB | 70,906KB |
+| 参考: `measureUserAgentSpecificMemory`（10,000 行） | 10,914KB | 16,222KB | 23,507KB | 19,005KB | 22,582KB |
 
 読み方の注意:
 
@@ -184,8 +189,9 @@ node memory.mjs       # メモリ（強制 GC 後）
 - 以前の 1 コア環境（Chromium 153）では、合計時間の「1,000 行作成」で lit-html が最速に見え、lit-html の置換・クリアが 100ms を超えていました。複数コアのこの環境ではどちらも再現せず、lit-html は全操作で最下位か、それに近い位置です。1 コア環境では、他のスレッド・プロセスに CPU を譲って待つ時間が実装ごとに違っていたためと考えています（`trace-threads.mjs`）。
 - 素の JS・hayate・Solid・Svelte はクリックイベントを委譲します（素の JS は `<tbody>` に 1 つ、hayate と Solid は `document` に 1 つ）。lit-html だけ行ごとに `addEventListener` しています。
 - hayate がイベント委譲を既定にしたとき（2026-12）の前後比較（スクリプト時間の素の JS 比、各 3 回）: 10,000 行作成 1.59〜1.82 → 1.43〜1.48 倍、追加 1.89〜2.03 → 1.81〜1.86 倍。他の操作は変化がぶれの範囲内でした。メモリは、V8 の JS ヒープが 10,000 行で約 430KB 増えました（6,405 → 6,838KB）。原因は `<a>` 2 万個の JS ラッパーに `$$click` を置くための `PropertyArray`（1 個約 20B）です（ヒープスナップショットで確認）。一方、リスナーの管理オブジェクトがなくなったため、Blink のヒープは 10,000 行で約 3.3MB、1,000 行で約 0.7MB 減りました（CDP の `Runtime.getHeapUsage` の embedderHeapUsedSize）。差し引きでは減っています。
-- **下の表の「合計（JS + DOM）」（`measureUserAgentSpecificMemory`）は、Blink のヒープ（DOM ノードやイベントリスナーが置かれる場所）を含みません。** そのため、要素の数やリスナーの数の違いは、この表にほとんど表れません。
-- 表の hayate はハンドラをクロージャで書いています（Solid も同じ）。`[fn, data]` 形式で書いた版と同じ実行の中で比べると（各 3 回）、合計メモリは 1,000 行で 1,655 → 1,594KB（約 −61KB）、10,000 行で 16,221 → 15,676KB（約 −545KB）でした。速度の差はぶれの範囲内でした。
+- メモリの大半（約 9 割）は Blink のヒープで、DOM ノードの数でほぼ決まります。以前の表の「合計（JS + DOM）」（`measureUserAgentSpecificMemory`）は Blink のヒープを含まず、要素やリスナーの数の違いが表れなかったため、参考値に下げました。
+- Blink のヒープは 1,000 行と 10,000 行で順位が入れ替わります（1,000 行では hayate が Solid・Svelte より多く、10,000 行では少ない）。理由は未特定です。
+- 表の hayate はハンドラをクロージャで書いています（Solid も同じ）。`[fn, data]` 形式で書いた版と同じ実行の中で比べると（各 3 回）、JS ヒープは 1,000 行で 743 → 690KB（約 −53KB）、10,000 行で 6,843 → 6,300KB（約 −543KB）でした（Blink のヒープは計測していません）。速度の差はぶれの範囲内でした。
 - 素の JS は行ごとのリアクティブな仕組みを持たないため、JS ヒープの差（約 0.5KB/行）がフレームワークを使う対価の目安です。
 - ブラウザは `bench/browser.mjs` で起動し、全スクリプトで Playwright のフル版 Chromium を使います（Headless Shell 版は合計メモリを測れないため）。別のバイナリは `CHROME_PATH` で指定できます。
 - 調査用スクリプト: `profile.mjs`（操作単位の CPU プロファイル。`npx vite build --minify false --outDir dist-prof` が必要）、`trace.mjs`（レイアウト対象数）、`trace-gc.mjs`（経過時間と CPU 時間の比較）、`trace-threads.mjs`（他スレッドの稼働）、`layout-lab.mjs`（フレームワークなしの DOM 実験）。

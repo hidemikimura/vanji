@@ -54,7 +54,7 @@ npx playwright install chromium     # 初回のみ
 npx vite build
 node check.mjs        # 5 実装が同じ DOM 結果になるか（実装を変えたら必ず実行）
 node bench.mjs 9      # 速度。IMPLS=hayate,solid や CASES=4,5 で絞れる
-node memory.mjs       # メモリ
+node memory.mjs       # メモリ（jsBlinkKB = JS ヒープ + Blink ヒープで比べる）
 ```
 
 - `bench/` は `hayate` を `file:..` で参照している（シンボリックリンク）。ランタイムを変えたら `npx vite build` し直すだけでよい
@@ -127,20 +127,19 @@ node memory.mjs       # メモリ
 hayate が Solid に負けているのは置換だけ（追加は同程度）。委譲前は追加 1.89〜2.03 倍、10,000 行作成 1.59〜1.82 倍だった。
 処理時間の内訳（委譲前、`profile.mjs` と操作単体のプロファイル）: 素の JS との差は、行ごとの管理処理（スコープ・エフェクト・each の差分・place / insert）の JS が約半分、GC が約 3 割で、飛び抜けて重い関数はない。
 
-メモリ（1,000 行、JS + DOM 合計）: 素の JS 1,137KB / hayate 1,655KB（`[fn, data]` で書くと 1,594KB） / Solid 1,970KB / lit-html 2,365KB / Svelte 2,437KB。
+メモリ（JS ヒープ + Blink ヒープの増分）: 1,000 行で 素の JS 7,606KB / hayate 8,367KB / Solid 8,541KB / Svelte 8,890KB / lit-html 9,271KB、10,000 行で 72,458 / 77,746 / 81,625 / 84,108 / 89,407KB。JS ヒープだけなら hayate 743KB（`[fn, data]` で書くと約 690KB）。
 委譲後、10,000 行の V8 JS ヒープが約 430KB 増えた（6,405 → 6,838KB）。**原因は `<a>` 2 万個の JS ラッパーに `$$click` を置くための `PropertyArray`**（1 個約 20B、ヒープスナップショットで 20,000 個 / +390KB を確認）。ただし 1,000 行でスナップショット上は +39KB あるのに JS ヒープの値が変わらない理由は未特定。
 **一方で Blink のヒープ（embedder、cppgc）は 10,000 行で約 −3.3MB、1,000 行で約 −0.7MB**（`EventTargetData` / `V8EventListener` / `EventListener` / `RegisteredEventListener` などが消えた）。差し引きで委譲はメモリを減らしている。
-**注意: `memory.mjs` の「合計（JS + DOM）」（`measureUserAgentSpecificMemory`）は Blink のヒープを含まない**（10,000 行で 17MB に対し Blink のヒープは約 71MB）。DOM ノード数やリスナー数の差は、今のメモリ表にほとんど表れない。Blink 側は CDP の `Runtime.getHeapUsage().embedderHeapUsedSize` で取れる。
+**`measureUserAgentSpecificMemory`（`memory.mjs` の totalKB）は Blink のヒープを含まない**（10,000 行で 17MB に対し Blink のヒープは約 71MB）。そのため `memory.mjs` は CDP の `Runtime.getHeapUsage().embedderHeapUsedSize` の増分を blinkKB として取り、**比較には jsBlinkKB（JS ヒープ + Blink ヒープ）を使う**。メモリの約 9 割は Blink のヒープで、DOM ノード数でほぼ決まる。1,000 行では hayate の Blink ヒープが Solid・Svelte より多く、10,000 行では少ない理由は未特定
 ランタイムサイズ: 全体で gzip 約 3.8KB、典型的なアプリで約 3.1KB（イベント委譲で約 0.23KB、`[fn, data]` で約 0.06KB 増えた）。
 
 ## 次の作業（上から順に）
 
-1. **`memory.mjs` に Blink のヒープ（`embedderHeapUsedSize` の増分）を加えるかを決める**（上記の注意を参照。メモリ表の意味が変わるので相談してから）
-2. **素の JS との差が大きい操作を詰める**: 追加（約 1.8 倍）・置換（約 1.4 倍、Solid より遅い）・10,000 行作成（約 1.45 倍）。差は行ごとの管理処理と GC に分散しているので、**推測で直さず、先に `profile.mjs` で内訳を取ること**
-3. **テンプレート直下の穴の対応**（現在はコンパイルエラー）。フラグメントに開始・終了マーカーを持たせる必要がある
-4. サンプルアプリ（`example/`）のブラウザでの動作確認（ビルドまでしか確認していない）
-5. ランタイムサイズの削減（エラーメッセージが長い。開発ビルドと本番ビルドの分離を検討）
-6. 改名と npm 公開の準備
+1. **素の JS との差が大きい操作を詰める**: 追加（約 1.8 倍）・置換（約 1.4 倍、Solid より遅い）・10,000 行作成（約 1.45 倍）。差は行ごとの管理処理と GC に分散しているので、**推測で直さず、先に `profile.mjs` で内訳を取ること**
+2. **テンプレート直下の穴の対応**（現在はコンパイルエラー）。フラグメントに開始・終了マーカーを持たせる必要がある
+3. サンプルアプリ（`example/`）のブラウザでの動作確認（ビルドまでしか確認していない）
+4. ランタイムサイズの削減（エラーメッセージが長い。開発ビルドと本番ビルドの分離を検討）
+5. 改名と npm 公開の準備
 
 ## 作業ルール
 
