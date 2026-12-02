@@ -1,8 +1,8 @@
 // CPU profile of one operation (unminified build), aggregated over several fresh pages.
-//   node profile.mjs "remove 1 row" hayate,svelte [pages=6]
+//   node profile.mjs "remove 1 row" vanji,svelte [pages=6]
 import { launch } from './browser.mjs';
 import { preview } from 'vite';
-const [caseName, implList = 'hayate', pages = '6'] = process.argv.slice(2);
+const [caseName, implList = 'vanji', pages = '6'] = process.argv.slice(2);
 await preview({ build: { outDir: 'dist-prof' }, preview: { port: 4198 }, logLevel: 'silent' });
 const browser = await launch();
 for (const impl of implList.split(',')) {

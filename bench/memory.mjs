@@ -25,7 +25,7 @@ const total = async page => {
   if (r.error) console.error('totalKB unavailable:', r.error);
   return r.bytes ?? null;
 };
-for (const n of [1000, 10000]) for (const name of (process.env.IMPLS || 'vanilla,hayate,lit,solid,svelte,thane').split(',')) {
+for (const n of [1000, 10000]) for (const name of (process.env.IMPLS || 'vanilla,vanji,lit,solid,svelte,thane').split(',')) {
   const page = await browser.newPage();
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Performance.enable');

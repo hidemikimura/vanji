@@ -5,7 +5,7 @@ await preview({ preview: { port: 4202 }, logLevel: 'silent' });
 const browser = await launch();
 const cats = ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'blink', 'v8', 'disabled-by-default-v8.compile', 'disabled-by-default-v8.gc', 'toplevel', 'cc', 'gpu', 'viz', 'disabled-by-default-v8.turbofan', 'disabled-by-default-v8.maglev'];
 const totals = {};
-for (const impl of (process.argv[2] || 'hayate,lit').split(',')) for (let rep = 0; rep < +(process.argv[3] || 4); rep++) {
+for (const impl of (process.argv[2] || 'vanji,lit').split(',')) for (let rep = 0; rep < +(process.argv[3] || 4); rep++) {
   const page = await browser.newPage();
   await page.goto(`http://localhost:4202/${impl}.html`);
   await page.waitForFunction(() => window.prep);

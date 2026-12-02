@@ -1,7 +1,7 @@
 {
-  "name": "hayate",
+  "name": "vanji",
   "version": "0.1.0",
-  "description": "Lit風 html`` 記法 + シグナル + 事前コンパイルの超軽量UIフレームワーク",
+  "description": "html`` テンプレート + シグナル + 事前コンパイルの超軽量 UI フレームワーク（vanilla JS に近い速さ）",
   "type": "module",
   "sideEffects": false,
   "exports": {

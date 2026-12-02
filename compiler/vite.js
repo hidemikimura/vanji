@@ -1,4 +1,4 @@
-// Vite / Rollup plugin. Usage: import hayate from 'hayate/vite'; export default { plugins: [hayate()] }
+// Vite / Rollup plugin. Usage: import vanji from 'vanji/vite'; export default { plugins: [vanji()] }
 import { fileURLToPath } from 'node:url';
 import { compile } from './index.js';
 
@@ -15,10 +15,10 @@ export const withoutDev = code =>
  *   dev: keep long error messages and dev-only checks. Default: on, except in production builds
  *   (Vite: config.isProduction; Rollup: NODE_ENV === 'production').
  */
-export default function hayate({ include = /\.[cm]?[jt]sx?$/, exclude = /node_modules/, moduleName = 'hayate', dev } = {}) {
+export default function vanji({ include = /\.[cm]?[jt]sx?$/, exclude = /node_modules/, moduleName = 'vanji', dev } = {}) {
   let production = dev === undefined ? process.env.NODE_ENV === 'production' : !dev;
   return {
-    name: 'hayate',
+    name: 'vanji',
     configResolved(config) {
       if (dev === undefined) production = !!config.isProduction;
     },
@@ -28,7 +28,7 @@ export default function hayate({ include = /\.[cm]?[jt]sx?$/, exclude = /node_mo
       if (!include.test(file) || exclude.test(file)) return null;
       const out = compile(code, { id: file, moduleName });
       if (!out) return null;
-      for (const w of out.warnings) this.warn(`[hayate] ${file}:${w.line}:${w.column} ${w.message}`);
+      for (const w of out.warnings) this.warn(`[vanji] ${file}:${w.line}:${w.column} ${w.message}`);
       return { code: out.code, map: out.map };
     },
   };

@@ -200,7 +200,7 @@ export const list = (parent, marker, items, spec) => {
     const seen = new Set();
     for (const item of items) {
       const key = keyOf(item);
-      if (seen.has(key)) throw new Error(DEV ? `[hayate] each(): duplicate key "${String(key)}". Keys must be unique.` : 'hayate: duplicate key');
+      if (seen.has(key)) throw new Error(DEV ? `[vanji] each(): duplicate key "${String(key)}". Keys must be unique.` : 'vanji: duplicate key');
       seen.add(key);
     }
   };

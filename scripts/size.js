@@ -5,9 +5,9 @@ import { gzipSync, brotliCompressSync } from 'node:zlib';
 import { readFile } from 'node:fs/promises';
 import { withoutDev } from '../compiler/vite.js';
 
-// what the hayate plugin does in production builds
+// what the vanji plugin does in production builds
 const production = {
-  name: 'hayate-production',
+  name: 'vanji-production',
   setup(b) {
     b.onLoad({ filter: /[\\/]src[\\/][\w-]+\.js$/ }, async ({ path }) => ({ contents: withoutDev(await readFile(path, 'utf8')), loader: 'js' }));
   },

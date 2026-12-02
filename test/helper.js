@@ -12,7 +12,7 @@ const tmp = join(dirname(fileURLToPath(import.meta.url)), '.tmp');
 mkdirSync(tmp, { recursive: true });
 let n = 0;
 
-/** Compile a module source with the hayate compiler and import it. */
+/** Compile a module source with the vanji compiler and import it. */
 export async function load(source) {
   const out = compile(source, { id: 'test.js' });
   const file = join(tmp, `m${process.pid}_${n++}.mjs`);

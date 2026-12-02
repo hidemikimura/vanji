@@ -1,4 +1,4 @@
 import { defineConfig } from 'vite';
-import hayate from 'hayate/vite';
+import vanji from 'vanji/vite';
 
-export default defineConfig({ plugins: [hayate()] });
+export default defineConfig({ plugins: [vanji()] });

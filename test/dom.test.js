@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { load, host, tick } from './helper.js';
 import { mount } from '../src/index.js';
 
-const H = `import { html, signal, computed, effect, batch, each, when, mount, onCleanup, onMount } from 'hayate';\n`;
+const H = `import { html, signal, computed, effect, batch, each, when, mount, onCleanup, onMount } from 'vanji';\n`;
 
 test('the rule: a hole that calls a function is reactive, anything else is set once', async () => {
   const m = await load(H + `

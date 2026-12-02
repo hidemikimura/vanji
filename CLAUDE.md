@@ -1,4 +1,4 @@
-# hayate（仮称）— プロジェクト引き継ぎ
+# vanji — プロジェクト引き継ぎ
 
 Lit 風の `html` 記法 + シグナル + 事前コンパイルの、超軽量 UI フレームワーク。
 このファイルは、これまでの経緯・設計判断・既知の問題・次の作業をまとめたもの。作業前に必ず読むこと。
@@ -23,7 +23,7 @@ v2（2026-12、thane を参考にした作り直し）の設計。経緯と比�
 - **イベント**: リスト外は素の `addEventListener`（修飾子なし）。リストの行の中のバブリングするイベントは、リストの親要素の 1 リスナーで受ける
 - **リスト**: `each(items, row, { key })` を穴の中に直接書く。アイテムはイミュータブルに更新し、同じキーで別オブジェクトに入れ替わると行を差分更新する。index はただの数値
 - 状態更新はイミュータブル（`list.update(l => [...l, x])`）
-- 名前 `hayate` は仮（npm で使用済み）。改名時は package.json と、プラグインの `moduleName` を合わせる
+- 名前は `vanji`（2026-12 に決定。「vanilla JS」から。旧名 hayate は仮称）。npm の空きは確認済みだが未確保（未公開）。再び改名するときは package.json の `name`、プラグインの `moduleName` の既定値、`from 'vanji'` を使う全ファイルを合わせる
 
 ## 構成
 
@@ -60,11 +60,11 @@ npm install
 npx playwright install chromium     # 初回のみ
 npm run build         # Vite の 5 実装 + thane（bench/build.mjs）
 node check.mjs        # 6 実装が同じ DOM 結果になるか（実装を変えたら必ず実行）
-node bench.mjs 9      # 速度。IMPLS=hayate,solid や CASES=4,5 で絞れる
+node bench.mjs 9      # 速度。IMPLS=vanji,solid や CASES=4,5 で絞れる
 node memory.mjs       # メモリ（jsBlinkKB = JS ヒープ + Blink ヒープで比べる）
 ```
 
-- `bench/` は `hayate` を `file:..` で参照している（シンボリックリンク）。ランタイムを変えたら `npm run build` し直すだけでよい
+- `bench/` は `vanji` を `file:..` で参照している（シンボリックリンク）。ランタイムを変えたら `npm run build` し直すだけでよい
 - ブラウザは全スクリプトとも `bench/browser.mjs` の `launch()` で起動する。既定は Playwright のフル版 Chromium をヘッドレスで（`channel: 'chromium'`）。Playwright 既定の Headless Shell 版は `measureUserAgentSpecificMemory` が使えず、合計メモリを測れないため。別のバイナリを使う場合だけ `CHROME_PATH` 環境変数で指定する
 
 ## 内部実装の要点（読まないとはまる箇所）
@@ -117,13 +117,13 @@ node memory.mjs       # メモリ（jsBlinkKB = JS ヒープ + Blink ヒープ�
 - `each()` / `when()` は穴の中に直接書いたものだけをコンパイルする。それ以外の場所の呼び出しは修正案つきのコンパイルエラー（`handled` で記録して最後に検査）。`each` の旧形式（`each(list, key, row)`）もエラーで案内する
 - lint 警告は 1 種類: `s.set` などを呼ばずに渡している
 - 入力は素の JavaScript。TypeScript は Vite が先に JS へ変換するので、プラグインは `enforce` を付けない
-- **開発ビルドと本番ビルド**（2026-12）: ランタイムの開発時だけのコードは `if (DEV)` / `DEV ? 長い : 短い` で書く（`import { DEV } from './dev.js'`）。プラグイン（`compiler/vite.js`）は本番ビルド（Vite: `config.isProduction`、Rollup: `NODE_ENV === 'production'`、`dev` オプションで上書き）のとき、`src/` の各ファイルの `DEV` を文字どおり `false` に置き換え、import を消す。import した定数のままだと esbuild は `if (!1) throw …` を消さないため。本番でも重複キーとエフェクトの無限ループの検査は残し、短いメッセージ（`hayate: duplicate key` など）を投げる。`scripts/size.js` は同じ置き換え（`withoutDev`）で本番サイズを測る
+- **開発ビルドと本番ビルド**（2026-12）: ランタイムの開発時だけのコードは `if (DEV)` / `DEV ? 長い : 短い` で書く（`import { DEV } from './dev.js'`）。プラグイン（`compiler/vite.js`）は本番ビルド（Vite: `config.isProduction`、Rollup: `NODE_ENV === 'production'`、`dev` オプションで上書き）のとき、`src/` の各ファイルの `DEV` を文字どおり `false` に置き換え、import を消す。import した定数のままだと esbuild は `if (!1) throw …` を消さないため。本番でも重複キーとエフェクトの無限ループの検査は残し、短いメッセージ（`vanji: duplicate key` など）を投げる。`scripts/size.js` は同じ置き換え（`withoutDev`）で本番サイズを測る
 
 ## ベンチマークの読み方と、これまでに学んだこと
 
 最新の計測は **Apple M5（10 コア）、Chromium 159（フル版、ヘッドレス）**。それ以前は 1 コアのサンドボックス（Chromium 153 ヘッドレス）で計測していた。以下は必ず踏まえること。
 
-- **絶対値は実行ごとに 10〜28% ぶれる**（フル版 Chromium の重い操作）。同じ回・同じ操作の中では 5 実装がそろって動くので、**素の JS との比で比べる**（例: 1,000 行作成で hayate は 3 回とも 1.41〜1.42 倍）。前後比較も比で行い、`bench.mjs` は 1 回でなく 3 回実行する。ぶれの原因は未特定（Headless Shell 版では 5% 以内だった）
+- **絶対値は実行ごとに 10〜28% ぶれる**（フル版 Chromium の重い操作）。同じ回・同じ操作の中では 5 実装がそろって動くので、**素の JS との比で比べる**（例: 1,000 行作成で vanji は 3 回とも 1.41〜1.42 倍）。前後比較も比で行い、`bench.mjs` は 1 回でなく 3 回実行する。ぶれの原因は未特定（Headless Shell 版では 5% 以内だった）
 - **タイマーの精度は 5µs**（プレビューサーバが COOP/COEP を付けて cross-origin isolation が有効なため）。`bench.mjs` は小数 3 桁で出力する。0.1ms 未満の操作は数刻みしかないので、比は粗い
 - **1ms 未満の操作を 1 回だけ測ると GC のタイミングを測ってしまう。** 現在の `bench.mjs` は、軽い操作をページ内で 10 回繰り返した中央値を 1 サンプルにしている
 - **サンプルごとに新しいページを使う。** 同じページで作成・全削除を繰り返すと、lit-html が極端に遅くなる現象があった（原因未特定）
@@ -136,7 +136,7 @@ node memory.mjs       # メモリ（jsBlinkKB = JS ヒープ + Blink ヒープ�
 
 ### 最新値（10 コア、スクリプト時間、ms。`bench.mjs 9` × 3 回の中央値。比は 3 回の範囲。v2、2026-12）
 
-| 操作 | 素の JS | hayate | lit-html | Solid | Svelte | thane | hayate ÷ 素の JS | Solid ÷ 素の JS | thane ÷ 素の JS |
+| 操作 | 素の JS | vanji | lit-html | Solid | Svelte | thane | vanji ÷ 素の JS | Solid ÷ 素の JS | thane ÷ 素の JS |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1,000 行作成 | 1.53 | 1.50 | 4.25 | 2.54 | 3.27 | 1.51 | 0.97〜1.21 | 1.62〜2.05 | 0.94〜1.08 |
 | 1,000 行置換 | 2.85 | 2.92 | 6.07 | 3.87 | 5.08 | 2.88 | 0.98〜1.04 | 1.31〜1.44 | 0.98〜1.07 |
@@ -148,8 +148,8 @@ node memory.mjs       # メモリ（jsBlinkKB = JS ヒープ + Blink ヒープ�
 | 1,000 行クリア | 1.41 | 1.43 | 1.97 | 1.59 | 1.76 | 1.46 | 1.00〜1.04 | 1.09〜1.13 | 1.01〜1.06 |
 | 10,000 行作成 | 14.2 | 15.8 | 34.3 | 21.1 | 27.8 | 15.4 | 1.05〜1.15 | 1.46〜1.55 | 1.03〜1.14 |
 
-v2 で、重い操作は素の JS・thane とほぼ同じになった（v1 は 1.1〜1.8 倍）。**10 行おきの更新は v1 より遅いまま（1.67〜1.88 → 1.89〜2.00 倍、thane 1.44〜1.62 倍）**。1 行削除は一度 3.67〜4.33 倍に悪化したが、`list.js` の先頭・末尾の比較で同一オブジェクトをループ内で判定し、関数呼び出しを減らして 2.75〜3.33 倍に戻した（thane 2.25〜3.00 倍）。ベンチマークの hayate の更新コードは thane と同じ書き方（`slice()` して 10 件おきに置き換え）にそろえた（効果はぶれの範囲）。
-メモリ（JS ヒープ + Blink ヒープの増分、10,000 行）: 素の JS 72,458KB / thane 72,559KB / hayate 72,709KB / Solid 81,625KB / Svelte 84,107KB / lit-html 89,406KB。JS ヒープは hayate 1,951KB（v1 は 6,840KB）、thane 1,788KB。10,000 行の hayate は 3 回のうち 1 回が約 +580KB ずれた（原因未特定）。
+v2 で、重い操作は素の JS・thane とほぼ同じになった（v1 は 1.1〜1.8 倍）。**10 行おきの更新は v1 より遅いまま（1.67〜1.88 → 1.89〜2.00 倍、thane 1.44〜1.62 倍）**。1 行削除は一度 3.67〜4.33 倍に悪化したが、`list.js` の先頭・末尾の比較で同一オブジェクトをループ内で判定し、関数呼び出しを減らして 2.75〜3.33 倍に戻した（thane 2.25〜3.00 倍）。ベンチマークの vanji の更新コードは thane と同じ書き方（`slice()` して 10 件おきに置き換え）にそろえた（効果はぶれの範囲）。
+メモリ（JS ヒープ + Blink ヒープの増分、10,000 行）: 素の JS 72,458KB / thane 72,559KB / vanji 72,709KB / Solid 81,625KB / Svelte 84,107KB / lit-html 89,406KB。JS ヒープは vanji 1,951KB（v1 は 6,840KB）、thane 1,788KB。10,000 行の vanji は 3 回のうち 1 回が約 +580KB ずれた（原因未特定）。
 ランタイムサイズ（gzip、本番ビルド）: 全体 3,794B、典型的なアプリ（リストの高速な経路を含む）3,578B、カウンター 2,000B。開発ビルドは全体 4,100B（長いエラーメッセージと検査を含む）。
 
 ## 次の作業（上から順に）
@@ -165,4 +165,4 @@ v2 で、重い操作は素の JS・thane とほぼ同じになった（v1 は 1
 - `each()` と `reconcile()` を変えたら、ランダム操作テスト（`test/dom.test.js` の最後のテスト）が通ることを確認する。新しい最適化の経路を足したら、その経路を通るテストも足す
 - **公開 API の追加・変更は、実装前に相談する。** 変更したら `src/index.d.ts`、`llms.txt`、`README.md` を同時に更新する
 - ランタイムを増やす変更では `npm run size` の前後を報告する
-- ベンチマークの各実装（`bench/src/`）は、それぞれのフレームワークの定石で書く。hayate だけが有利になる書き方をしない。変えたら `check.mjs` で同じ DOM 結果になることを確認する
+- ベンチマークの各実装（`bench/src/`）は、それぞれのフレームワークの定石で書く。vanji だけが有利になる書き方をしない。変えたら `check.mjs` で同じ DOM 結果になることを確認する

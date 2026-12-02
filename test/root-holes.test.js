@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { load, host } from './helper.js';
 import { mount } from '../src/index.js';
 
-const H = `import { html, signal, each, when, onCleanup } from 'hayate';\n`;
+const H = `import { html, signal, each, when, onCleanup } from 'vanji';\n`;
 
 test('a template whose root has holes returns an array of nodes and parts', async () => {
   const m = await load(H + `

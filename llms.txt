@@ -1,13 +1,13 @@
-# hayate — complete reference for AI assistants
+# vanji — complete reference for AI assistants
 
-hayate is a tiny UI framework: html`` templates + signals, compiled at build time.
+vanji is a tiny UI framework: html`` templates + signals, compiled at build time.
 This file is the whole API. If something is not listed here, it does not exist.
 
 ## Setup (build step is required)
 
     // vite.config.js
-    import hayate from 'hayate/vite';
-    export default { plugins: [hayate()] };
+    import vanji from 'vanji/vite';
+    export default { plugins: [vanji()] };
 
 ## Mental model (3 facts)
 
@@ -23,7 +23,7 @@ This file is the whole API. If something is not listed here, it does not exist.
     html`<p>${total()}</p>`                        // reactive, also for signals read inside total()
     html`<p>${'static'} ${someVariable}</p>`       // set once (no call)
 
-## Public API (12 exports, all from 'hayate')
+## Public API (12 exports, all from 'vanji')
 
     signal(v)              -> s          s() read · s.set(v) · s.update(fn) · s.peek() untracked read
     computed(fn)           -> c          c() read · c.peek()   (lazy, cached, read-only)

@@ -24,7 +24,7 @@ const run = async (impl, prepCase, fnSrc) => {
 };
 const rawRemove = `(() => { document.querySelector('tbody').querySelectorAll('tr')[500].remove(); document.body.offsetHeight; })()`;
 const create = `(() => { impl.run(1000); document.body.offsetHeight; })()`;
-for (const impl of ['hayate', 'lit', 'solid', 'svelte']) {
+for (const impl of ['vanji', 'lit', 'solid', 'svelte']) {
   console.log(`\n== ${impl}: raw remove of row 500`);
   for (const l of await run(impl, 'remove 1 row', rawRemove)) console.log('  ', l);
   console.log(`== ${impl}: create 1,000 rows`);

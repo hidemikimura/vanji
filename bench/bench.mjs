@@ -1,10 +1,10 @@
 // Speed: every sample is a fresh page (no state carried between samples). Prints medians.
-//   node bench.mjs [samples=7] [caseFilter]      env: IMPLS=hayate,lit  CASES=0,1,2  CHROME_PATH  OUT
+//   node bench.mjs [samples=7] [caseFilter]      env: IMPLS=vanji,lit  CASES=0,1,2  CHROME_PATH  OUT
 import { launch } from './browser.mjs';
 import { preview } from 'vite';
 import { appendFileSync } from 'node:fs';
 const N = +(process.argv[2] || 7), filter = process.argv[3] || '';
-const impls = (process.env.IMPLS || 'vanilla,hayate,lit,solid,svelte,thane').split(',');
+const impls = (process.env.IMPLS || 'vanilla,vanji,lit,solid,svelte,thane').split(',');
 const server = await preview({ preview: { port: 4195 }, logLevel: 'silent' });
 const browser = await launch();
 console.error('browser', browser.version());

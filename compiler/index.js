@@ -1,4 +1,4 @@
-// hayate compiler: rewrites html`...` tagged templates into direct DOM code.
+// vanji compiler: rewrites html`...` tagged templates into direct DOM code.
 //
 //   html`<button @click=${inc}>Count: ${count()}</button>`
 // becomes
@@ -15,8 +15,8 @@ import { createTemplateCompiler } from './template.js';
 
 export class CompileError extends Error {
   constructor(message, { id, line, column, hint }) {
-    super(`[hayate] ${id}:${line}:${column} ${message}${hint ? `\n  hint: ${hint}` : ''}`);
-    this.name = 'HayateCompileError';
+    super(`[vanji] ${id}:${line}:${column} ${message}${hint ? `\n  hint: ${hint}` : ''}`);
+    this.name = 'VanjiCompileError';
     this.id = id;
     this.loc = { line, column };
     this.hint = hint;
@@ -29,7 +29,7 @@ export class CompileError extends Error {
  * @returns {{ code: string, map: object | null, warnings: Array<{message: string, line: number, column: number}> } | null}
  *          null when the file has no html`` templates
  */
-export function compile(code, { id = 'unknown', moduleName = 'hayate', sourceMap = true } = {}) {
+export function compile(code, { id = 'unknown', moduleName = 'vanji', sourceMap = true } = {}) {
   if (!code.includes(moduleName)) return null;
 
   let ast;
@@ -40,11 +40,11 @@ export function compile(code, { id = 'unknown', moduleName = 'hayate', sourceMap
       id,
       line: e.loc ? e.loc.line : 0,
       column: e.loc ? e.loc.column : 0,
-      hint: 'The hayate compiler expects plain JavaScript. Run it after TypeScript/JSX transforms.',
+      hint: 'The vanji compiler expects plain JavaScript. Run it after TypeScript/JSX transforms.',
     });
   }
 
-  // --- local names of hayate's html / each / when / signal / computed ---
+  // --- local names of vanji's html / each / when / signal / computed ---
   const names = { html: null, each: null, when: null }, signalFns = new Set();
   let nsName = null;
   for (const n of ast.body) {

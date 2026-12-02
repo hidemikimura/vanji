@@ -1,4 +1,4 @@
-// hayate reactive core: signal / computed / effect
+// vanji reactive core: signal / computed / effect
 // 3-state (CLEAN / CHECK / DIRTY) push-pull graph. Computeds are lazy and cut off
 // propagation when their value does not change. Effects run synchronously after a write
 // (or at the end of the outermost batch).
@@ -146,7 +146,7 @@ const flush = () => {
   flushing = true;
   try {
     for (let i = 0; i < queue.length; i++) {
-      if (i > 1e5) throw new Error(DEV ? '[hayate] effect loop: an effect keeps writing to a signal that re-triggers it' : 'hayate: effect loop');
+      if (i > 1e5) throw new Error(DEV ? '[vanji] effect loop: an effect keeps writing to a signal that re-triggers it' : 'vanji: effect loop');
       run(queue[i]);
     }
   } finally {
@@ -158,7 +158,7 @@ const flush = () => {
 // dev only: explain a set/update/peek that lost its signal (production just uses `this`)
 const self = s => {
   if (DEV && (!s || s.set !== set))
-    throw new Error('[hayate] set/update/peek was called detached from its signal. Write `v => s.set(v)` instead of passing `s.set`.');
+    throw new Error('[vanji] set/update/peek was called detached from its signal. Write `v => s.set(v)` instead of passing `s.set`.');
   return s;
 };
 function peek() {

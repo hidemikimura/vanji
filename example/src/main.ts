@@ -1,4 +1,4 @@
-import { html, signal, computed, each, when, mount } from 'hayate';
+import { html, signal, computed, each, when, mount } from 'vanji';
 
 // ---- Counter: a component is a plain function that returns DOM ----
 const Counter = (start = 0) => {
@@ -67,7 +67,7 @@ const Todos = () => {
 
 const App = () => html`
   <main>
-    <h1>hayate</h1>
+    <h1>vanji</h1>
     <div>${Counter(1)}</div>
     <div>${Todos()}</div>
   </main>

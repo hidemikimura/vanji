@@ -1,4 +1,4 @@
-# hayate（仮称）
+# vanji
 
 `html` テンプレート + シグナル + 事前コンパイルの、超軽量 UI フレームワーク。
 
@@ -8,18 +8,18 @@
 - **軽量**: ランタイムは本番ビルドで gzip 約 3.8KB（リスト付きの典型的なアプリで約 3.6KB、カウンター程度なら約 2.0KB）。開発時だけの長いエラーメッセージと検査は、本番ビルドで自動的に取り除かれる（`npm run size` で計測）
 - 対象外: Lit 互換、SSR / ハイドレーション、Custom Elements
 
-> 名前は仮です（npm の `hayate` は使用済み）。変更時は package.json の `name` と、プラグインの `moduleName` オプションを合わせてください。
+> 名前は「vanilla JS」から（素の JS に近い速さと軽さを目指す）。旧名は hayate（仮称）。
 
 ## 使い方
 
 ```js
 // vite.config.js
-import hayate from 'hayate/vite';
-export default { plugins: [hayate()] };
+import vanji from 'vanji/vite';
+export default { plugins: [vanji()] };
 ```
 
 ```js
-import { html, signal, computed, mount } from 'hayate';
+import { html, signal, computed, mount } from 'vanji';
 
 const Counter = () => {
   const count = signal(0);
@@ -35,7 +35,7 @@ mount(Counter, document.getElementById('app'));
 
 TypeScript は Vite が先に JS へ変換するので、そのまま `.ts` で書けます（`example/` 参照）。
 
-本番ビルド（Vite の `vite build`、Rollup では `NODE_ENV=production`）では、プラグインがランタイムの開発時だけのコード（長いエラーメッセージ、`s.set` の切り離しの検査）を取り除きます。明示したいときは `hayate({ dev: true })` / `hayate({ dev: false })` と書きます。
+本番ビルド（Vite の `vite build`、Rollup では `NODE_ENV=production`）では、プラグインがランタイムの開発時だけのコード（長いエラーメッセージ、`s.set` の切り離しの検査）を取り除きます。明示したいときは `vanji({ dev: true })` / `vanji({ dev: false })` と書きます。
 
 ## たった 1 つのルール
 
@@ -129,19 +129,19 @@ npm run size    # ランタイムの min / gzip / brotli サイズ（本番ビ�
 cd example && npm install && npm run dev
 cd bench && npm install && npx playwright install chromium && npm run build   # thane のビルド用に Bun も npm で入る
 node check.mjs        # 5 実装が同じ DOM 結果になるか
-node bench.mjs 9      # 速度（サンプルごとに新しいページ、中央値）。IMPLS=hayate,solid で対象を絞れる
+node bench.mjs 9      # 速度（サンプルごとに新しいページ、中央値）。IMPLS=vanji,solid で対象を絞れる
 node memory.mjs       # メモリ（強制 GC 後。V8 の JS ヒープ + Blink のヒープ）
 ```
 
 ## ベンチマーク（素の JS / lit-html / Solid / Svelte / thane と比較）
 
-対象: 素の JavaScript（手書きの DOM 操作、下限の目安）、hayate、lit-html 3.3.3（`repeat`）、solid-js 1.9.20（`<For>` + `createSelector`）、svelte 5.59.2（runes、`flushSync` で同期化）、thane 0.2.0（`repeat` + キー、作者の js-framework-benchmark 実装と同じ書き方。thane 自身の CLI を Bun で動かしてビルド）。
+対象: 素の JavaScript（手書きの DOM 操作、下限の目安）、vanji、lit-html 3.3.3（`repeat`）、solid-js 1.9.20（`<For>` + `createSelector`）、svelte 5.59.2（runes、`flushSync` で同期化）、thane 0.2.0（`repeat` + キー、作者の js-framework-benchmark 実装と同じ書き方。thane 自身の CLI を Bun で動かしてビルド）。
 環境: Apple M5（10 コア）、Chromium 159（Playwright のフル版をヘッドレスで起動）。ページ読み込み 1 回 = 1 サンプルで、9 サンプル（10,000 行作成は 5 サンプル）の中央値。`bench.mjs 9` を 3 回実行し、その 3 つの中央値の真ん中を載せている。
 軽い操作（更新・選択・入れ替え・1 行削除）は、ページ内で 10 回繰り返した中央値を 1 サンプルとする。タイマーの精度は 5µs（cross-origin isolation が有効なため）。
 
 スクリプト時間（フレームワーク自身の処理、ms）:
 
-| 操作 | 素の JS | hayate | lit-html | Solid | Svelte | thane |
+| 操作 | 素の JS | vanji | lit-html | Solid | Svelte | thane |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1,000 行作成 | 1.53 | 1.50 | 4.25 | 2.54 | 3.27 | 1.51 |
 | 1,000 行置換 | 2.85 | 2.92 | 6.07 | 3.87 | 5.08 | 2.88 |
@@ -155,7 +155,7 @@ node memory.mjs       # メモリ（強制 GC 後。V8 の JS ヒープ + Blink 
 
 合計時間（スクリプト + スタイル計算 + レイアウト、ms）:
 
-| 操作 | 素の JS | hayate | lit-html | Solid | Svelte | thane |
+| 操作 | 素の JS | vanji | lit-html | Solid | Svelte | thane |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1,000 行作成 | 15.1 | 15.3 | 17.9 | 16.1 | 17.5 | 15.0 |
 | 1,000 行置換 | 12.5 | 12.5 | 15.8 | 13.4 | 14.5 | 12.7 |
@@ -168,9 +168,9 @@ node memory.mjs       # メモリ（強制 GC 後。V8 の JS ヒープ + Blink 
 | 10,000 行作成 | 112.5 | 113.6 | 137.7 | 118.0 | 126.5 | 111.3 |
 
 メモリ（描画・レイアウト後に強制 GC してからの増分。環境は上と同じ。`memory.mjs` を 3 回実行した中央値）。
-「合計」は V8 の JS ヒープと Blink のヒープ（DOM ノード・イベントリスナーなど。CDP の `Runtime.getHeapUsage` の embedderHeapUsedSize）の和です。1,000 行の Blink ヒープと、10,000 行の hayate・thane・Solid は、3 回のうち 1 回が ±350〜600KB ずれることがあります（GC のタイミングと推測、未特定）:
+「合計」は V8 の JS ヒープと Blink のヒープ（DOM ノード・イベントリスナーなど。CDP の `Runtime.getHeapUsage` の embedderHeapUsedSize）の和です。1,000 行の Blink ヒープと、10,000 行の vanji・thane・Solid は、3 回のうち 1 回が ±350〜600KB ずれることがあります（GC のタイミングと推測、未特定）:
 
-| 指標 | 素の JS | hayate | lit-html | Solid | Svelte | thane |
+| 指標 | 素の JS | vanji | lit-html | Solid | Svelte | thane |
 | --- | --- | --- | --- | --- | --- | --- |
 | 10,000 行: 合計（JS + Blink） | 72,458KB | 72,709KB | 89,406KB | 81,625KB | 84,107KB | 72,559KB |
 | 10,000 行: うち JS ヒープ | 1,703KB | 1,951KB | 7,089KB | 9,620KB | 13,201KB | 1,788KB |
@@ -183,7 +183,7 @@ node memory.mjs       # メモリ（強制 GC 後。V8 の JS ヒープ + Blink 
 
 - **絶対値は 3 回の実行で 10〜28% ぶれます**（重い操作）。同じ回・同じ操作の中では実装がそろって動くので、実装どうしは素の JS との比で比べてください。ぶれの原因は未特定です（Headless Shell 版では 5% 以内でした）。
 - 0.1ms 未満の値（更新・選択・入れ替え・1 行削除のスクリプト時間）は、タイマーの 5µs 刻みに対して数刻みしかなく、比は粗くなります。
-- **hayate v2（2026-12、thane を参考にした作り直し）の前後**（スクリプト時間の素の JS 比、各 3 回）:
+- **vanji v2（2026-12、thane を参考にした作り直し）の前後**（スクリプト時間の素の JS 比、各 3 回）:
 
 | 操作 | v1 | v2 | thane |
 | --- | --- | --- | --- |
@@ -200,8 +200,8 @@ node memory.mjs       # メモリ（強制 GC 後。V8 の JS ヒープ + Blink 
   重い操作は素の JS・thane とほぼ同じになりました。10 行おきの更新は v1 より遅いままです（0.075 → 0.080ms、thane 0.065ms）。1 行削除は差分処理の先頭・末尾の比較を軽くして v1 と thane の間まで戻りました（v1 0.040ms、v2 0.055ms、thane 0.045ms）。どちらも v2 のベンチマーク実装がイミュータブル更新（配列を作り直し、キーで比べる）になったことが主な理由です。JS ヒープは 10,000 行で 6,840KB → 1,951KB です。
 - レイアウト時間はフレームワークの差ではありません。トレースで確認すると、4 実装ともブラウザが再計算する対象は同数です（1 行削除: 9,996 個中 6 個、1,000 行作成: 10,006 個）。
 - 以前の 1 コア環境（Chromium 153）では、合計時間の「1,000 行作成」で lit-html が最速に見え、lit-html の置換・クリアが 100ms を超えていました。複数コアのこの環境ではどちらも再現しません。
-- 素の JS・Solid・Svelte・thane・hayate はクリックイベントを委譲します（素の JS・thane・hayate は `<tbody>` に 1 つ、Solid・Svelte は `document`）。lit-html だけ行ごとに `addEventListener` しています。
-- hayate と thane は行をただのオブジェクトにしてイミュータブルに更新し、Solid は行ごとにラベルのシグナルを持たせています（それぞれのフレームワークの定石）。
+- 素の JS・Solid・Svelte・thane・vanji はクリックイベントを委譲します（素の JS・thane・vanji は `<tbody>` に 1 つ、Solid・Svelte は `document`）。lit-html だけ行ごとに `addEventListener` しています。
+- vanji と thane は行をただのオブジェクトにしてイミュータブルに更新し、Solid は行ごとにラベルのシグナルを持たせています（それぞれのフレームワークの定石）。
 - メモリの大半（約 9 割）は Blink のヒープで、DOM ノードの数でほぼ決まります。`measureUserAgentSpecificMemory` は Blink のヒープを含まないので参考値です。
 - ブラウザは `bench/browser.mjs` で起動し、全スクリプトで Playwright のフル版 Chromium を使います。別のバイナリは `CHROME_PATH` で指定できます。
 - 調査用スクリプト: `profile.mjs`（操作単位の CPU プロファイル。`npx vite build --minify false --outDir dist-prof` が必要）、`trace.mjs`（レイアウト対象数）、`trace-gc.mjs`（経過時間と CPU 時間の比較）、`trace-threads.mjs`（他スレッドの稼働）、`layout-lab.mjs`（フレームワークなしの DOM 実験）。

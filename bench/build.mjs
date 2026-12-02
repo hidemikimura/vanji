@@ -19,4 +19,4 @@ if (r.status !== 0) {
 for (const f of readdirSync(out)) if (f.endsWith('.js')) copyFileSync(`${out}/${f}`, `dist/${f}`);
 copyFileSync(`${out}/index.html`, 'dist/thane.html');
 rmSync(out, { recursive: true });
-console.log('built dist/ (vanilla, hayate, lit, solid, svelte, thane)');
+console.log('built dist/ (vanilla, vanji, lit, solid, svelte, thane)');

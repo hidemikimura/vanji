@@ -4,7 +4,7 @@ import { preview } from 'vite';
 await preview({ preview: { port: 4201 }, logLevel: 'silent' });
 const browser = await launch();
 const cats = ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'blink', 'blink_gc', 'disabled-by-default-blink_gc', 'v8', 'v8.gc', 'disabled-by-default-v8.gc', 'toplevel'];
-for (const impl of (process.argv[2] || 'hayate,lit').split(',')) for (let rep = 0; rep < +(process.argv[3] || 2); rep++) {
+for (const impl of (process.argv[2] || 'vanji,lit').split(',')) for (let rep = 0; rep < +(process.argv[3] || 2); rep++) {
   const page = await browser.newPage();
   await page.goto(`http://localhost:4201/${impl}.html`);
   await page.waitForFunction(() => window.prep);
