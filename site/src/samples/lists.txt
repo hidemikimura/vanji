@@ -1,0 +1,7 @@
+const selected = signal(0);
+
+html`<ul>${each(todos(), t => html`
+  <li class=${selected() === t.id ? 'selected' : ''} @click=${() => selected.set(t.id)}>
+    <input type="checkbox" .checked=${t.done} @change=${() => toggle(t.id)} />
+    ${t.title}
+  </li>`, { key: 'id' })}</ul>`

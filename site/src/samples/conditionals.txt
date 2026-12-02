@@ -1,0 +1,5 @@
+// rebuilt only when the condition flips between truthy and falsy
+html`<div>${when(user(), html`<p>Hi ${user()?.name}</p>`, html`<button @click=${signIn}>Sign in</button>`)}</div>`
+
+// rebuilt whenever anything it reads changes
+html`<div>${error() ? html`<p class="error">${error()}</p>` : ''}</div>`

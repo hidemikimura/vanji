@@ -3,3 +3,4 @@ node_modules
 dist
 dist-*
 .thane
+site/public/llms.txt

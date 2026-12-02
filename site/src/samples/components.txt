@@ -1,0 +1,8 @@
+// A component is a function that returns DOM. It runs once.
+const Greeting = (name) => html`<h1>Hello ${name()}</h1>`;
+
+// Pass the signal itself so the child can read it and update.
+const user = signal('Ada');
+const App = () => html`<main>${Greeting(user)}</main>`;
+
+mount(App, document.getElementById('app'));

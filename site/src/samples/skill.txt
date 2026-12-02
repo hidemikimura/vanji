@@ -1,0 +1,3 @@
+npm install @hidemikimura/vanji
+mkdir -p .claude/skills
+cp -R node_modules/@hidemikimura/vanji/skills/vanji .claude/skills/

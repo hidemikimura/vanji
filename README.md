@@ -9,6 +9,8 @@
 - 対象外: Lit 互換、SSR / ハイドレーション、Custom Elements
 
 > 名前は「vanilla JS」から（素の JS に近い速さと軽さを目指す）。旧名は hayate（仮称）。
+>
+> サイト（英語・日本語、ガイド・デモ・ベンチマーク）: https://hidemikimura.github.io/vanji/
 
 ## 使い方
 
@@ -231,6 +233,7 @@ compiler/           コンパイラ（index / template / list / ast）と Vite /
 llms.txt            AI 向け全仕様
 docs/design-v2.md   v2 の設計（thane を参考にした作り直し）
 example/            Vite + TypeScript のサンプル
+site/               GitHub Pages のサイト（vanji 製。`main` / `master` に push すると .github/workflows/pages.yml が公開）
 bench/              素の JS / lit-html / Solid / Svelte / thane との比較ベンチマーク
 ```
 

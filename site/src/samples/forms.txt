@@ -1,0 +1,6 @@
+const text = signal('');
+
+html`<form @submit=${e => { e.preventDefault(); add(text()); text.set(''); }}>
+  <input .value=${text()} @input=${e => text.set(e.target.value)} />
+  <button ?disabled=${!text().trim()}>Add</button>
+</form>`

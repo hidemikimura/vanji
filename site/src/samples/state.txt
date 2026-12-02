@@ -1,0 +1,8 @@
+const todos = signal([{ id: 1, title: 'Write docs', done: false }]);
+
+todos.update(list => [...list, { id: 2, title: 'Ship', done: false }]);   // add
+todos.update(list => list.filter(t => t.id !== 1));                        // remove
+todos.update(list => list.map(t => (t.id === 2 ? { ...t, done: true } : t)));  // change one
+
+const left = computed(() => todos().filter(t => !t.done).length);       // derived state
+effect(() => localStorage.setItem('todos', JSON.stringify(todos())));   // side effect

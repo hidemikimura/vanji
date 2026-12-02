@@ -1,0 +1,17 @@
+import { html, effect, onMount, onCleanup } from '@hidemikimura/vanji';
+import { EditorView, basicSetup } from 'codemirror';
+
+export const Editor = (doc) => {
+  const host = html`<div class="editor"></div>`;   // empty: the library owns it
+  let view;
+  onMount(() => {                                   // the element is in the document now
+    view = new EditorView({ doc: doc(), parent: host, extensions: [basicSetup] });
+  });
+  effect(() => {                                    // keep the editor in sync with the signal
+    const v = doc();
+    if (view && v !== view.state.doc.toString())
+      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: v } });
+  });
+  onCleanup(() => view?.destroy());                 // removed from the page
+  return host;
+};

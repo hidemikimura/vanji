@@ -46,6 +46,7 @@ skills/vanji/       利用者向けの Claude Code skill（SKILL.md と referenc
 docs/design-v2.md   v2 の設計の記録
 test/               node:test + jsdom（62 件）
 example/            Vite + TypeScript のサンプル
+site/               GitHub Pages のサイト（vanji 製、英日。https://hidemikimura.github.io/vanji/）
 bench/              素の JS / lit-html / Solid / Svelte / thane との比較ベンチマークと調査スクリプト
 ```
 
@@ -63,6 +64,11 @@ npm run build         # Vite の 5 実装 + thane（bench/build.mjs）
 node check.mjs        # 6 実装が同じ DOM 結果になるか（実装を変えたら必ず実行）
 node bench.mjs 9      # 速度。IMPLS=vanji,solid や CASES=4,5 で絞れる
 node memory.mjs       # メモリ（jsBlinkKB = JS ヒープ + Blink ヒープで比べる）
+
+cd site
+npm install
+npm run dev           # サイトの開発サーバ（http://localhost:5173/vanji/）
+npm run build         # llms.txt を public/ にコピーしてからビルド
 ```
 
 - `bench/` は `vanji` を `file:..` で参照している（シンボリックリンク）。ランタイムを変えたら `npm run build` し直すだけでよい
@@ -158,6 +164,16 @@ v2 で、重い操作は素の JS・thane とほぼ同じになった（v1 は 1
 
 1. **10 行おきの更新を詰める**（素の JS の 1.89〜2.00 倍、thane 1.44〜1.62 倍）。プロファイル（`profile.mjs` ではなく操作を 200 回繰り返して測った内訳）では、テキストの書き換え（`text()`）が thane の行更新より少し重く、差分処理（`u`・`refresh`・`untrack`）も thane の `reconcile` より重い。推測で直さず、内訳を取り直してから
 2. npm 公開（準備済み。手順は下の「公開の手順」）
+3. GitHub に `hidemikimura/vanji` を作って push し、Pages を有効にする（サイトのワークフローは用意済み）
+
+## サイト（site/）
+
+- vanji 自身で作った GitHub Pages のサイト。ページはハッシュで切り替える（`#/guide` など、`src/state.js` の `page`）。言語は `lang` シグナルで、本文の穴が `t({ en, ja })` を呼ぶので、切り替えてもページは作り直さず文字だけ書き換わる
+- トップの「コンパイラの実演」は、`@hidemikimura/vanji/compiler` をブラウザで動的に読み込む（gzip 約 50KB。メインのバンドルには含めない）
+- コード例は `src/samples/*.txt` を `?raw` で読み込む。デモは `src/demos/*.js` を動かしつつ、同じファイルを `?raw` でソースとして表示する
+- ベンチマークの数値は `src/bench-data.js` に手で写している。README・CLAUDE.md の表を更新したら、ここも更新する
+- 公開: `.github/workflows/pages.yml` が `main` / `master` への push でテスト → ビルド → 公開する。初回だけ GitHub の Settings → Pages → Source を「GitHub Actions」にする
+- `vite.config.js` の `base: '/vanji/'` はリポジトリ名に合わせている。リポジトリ名を変えたら直す
 
 ## 公開の手順
 
