@@ -1,5 +1,5 @@
 // Benchmark results from the repository's bench/ (see README): Apple M5 (10 cores), Chromium 159 headless,
-// median of 3 runs of `node bench.mjs 9`, script time in ms. 2026-12, vanji main (after 0.1.0).
+// median of 3 runs of `node bench.mjs 9`, script time in ms. 2026-12, vanji 0.1.1.
 export const IMPLS = [
   ['vanilla', { en: 'Vanilla JS', ja: '素の JS' }],
   ['vanji', { en: 'vanji', ja: 'vanji' }],

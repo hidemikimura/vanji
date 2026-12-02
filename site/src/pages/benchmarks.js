@@ -81,7 +81,7 @@ export const Benchmarks = () => html`<article class="bench">
   <section>
     <h2>${t({ en: 'How it was measured', ja: '計測の条件' })}</h2>
     <ul>
-      <li>${t({ en: 'Apple M5 (10 cores), Chromium 159 (Playwright, headless), December 2026. vanji main (after 0.1.0), lit-html 3.3, Solid 1.9, Svelte 5.59, thane 0.2.', ja: 'Apple M5（10 コア）、Chromium 159（Playwright、ヘッドレス）、2026 年 12 月。vanji main（0.1.0 の後）、lit-html 3.3、Solid 1.9、Svelte 5.59、thane 0.2。' })}</li>
+      <li>${t({ en: 'Apple M5 (10 cores), Chromium 159 (Playwright, headless), December 2026. vanji 0.1.1, lit-html 3.3, Solid 1.9, Svelte 5.59, thane 0.2.', ja: 'Apple M5（10 コア）、Chromium 159（Playwright、ヘッドレス）、2026 年 12 月。vanji 0.1.1、lit-html 3.3、Solid 1.9、Svelte 5.59、thane 0.2。' })}</li>
       <li>${t({ en: 'Every sample uses a fresh page. Light operations are repeated 10 times inside the page and the median is taken; the timer resolution is 5 µs, so results under 0.1 ms are coarse.', ja: 'サンプルごとに新しいページを使います。軽い操作はページ内で 10 回繰り返した中央値です。タイマーの精度は 5 µs なので、0.1 ms 未満の結果は粗い値です。' })}</li>
       <li>${t({ en: 'Absolute times vary 10–28% between runs, but all implementations move together, so compare the ratios.', ja: '絶対値は実行ごとに 10〜28% ぶれますが、全実装が一緒に動くので、比で比べてください。' })}</li>
       <li>${t({ en: 'Each implementation follows its framework’s usual style: vanji and thane update plain row objects immutably, Solid keeps a signal per label; lit-html is the only one that adds a listener per row.', ja: '各実装はそれぞれの定石で書いています。vanji と thane は行のオブジェクトをイミュータブルに更新し、Solid はラベルごとにシグナルを持ちます。行ごとにリスナーを付けるのは lit-html だけです。' })}</li>

@@ -42,6 +42,7 @@
     "skills",
     "llms.txt",
     "README.md",
+    "CHANGELOG.md",
     "LICENSE"
   ],
   "publishConfig": {
