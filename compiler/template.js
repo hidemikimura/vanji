@@ -1,6 +1,6 @@
 // Turns one html`` template into "clone the static HTML + walk to the dynamic nodes + bind".
 import { parseHTML, serialize, isSvgOnly, TemplateError, HO, HC } from './parse-html.js';
-import { walk, isFn, hasCall, arrowBody, IDENT } from './ast.js';
+import { walk, isFn, hasCall, hasFnOrTemplate, arrowBody, IDENT } from './ast.js';
 import { emitList } from './list.js';
 
 /**
@@ -8,17 +8,21 @@ import { emitList } from './list.js';
  *           isWhen: Function, templates: Map<string, object>, handled: Set<object>, fail: Function }} ctx
  */
 export function createTemplateCompiler(ctx) {
-  const { code, use, isHtmlTag, isEach, isWhen, templates, handled } = ctx;
+  const { code, use, isHtmlTag, isEach, isWhen, templates, handled, reads } = ctx;
+  const calls = n => hasCall(n, isHtmlTag, reads);
   const generated = new Map();
 
   const isComponentCall = n =>
     n.type === 'CallExpression' && !n.optional && n.callee.type === 'Identifier' && /^[A-Z]/.test(n.callee.name);
 
-  /** Source of `node` with nested html`` compiled and component calls wrapped (`Card(x)` -> `_$c(Card, x)`). */
+  /**
+   * Source of `node` with nested html`` compiled, component calls wrapped (`Card(x)` -> `_$c(Card, x)`)
+   * and the item / index of a live each() row read through its getter (`r.n` -> `_$$it().n`).
+   */
   const source = node => {
     const reps = [];
     walk(node, n => {
-      if (isHtmlTag(n) || isComponentCall(n)) {
+      if (isHtmlTag(n) || isComponentCall(n) || reads.has(n)) {
         reps.push(n);
         return false;
       }
@@ -28,6 +32,7 @@ export function createTemplateCompiler(ctx) {
     for (const r of reps) {
       out += code.slice(pos, r.start);
       if (isHtmlTag(r)) out += genTemplate(r);
+      else if (reads.has(r)) out += reads.get(r);
       else {
         const args = r.arguments.map(a => (a.type === 'SpreadElement' ? `...${source(a.argument)}` : source(a)));
         out += `${use('c')}(${[r.callee.name, ...args].join(', ')})`;
@@ -161,7 +166,7 @@ export function createTemplateCompiler(ctx) {
     return tmpl.name;
   }
 
-  const api = { source, parseTemplate, layout, register, use, isHtmlTag, isEach, isWhen, handled };
+  const api = { source, parseTemplate, layout, register, use, isHtmlTag, isEach, isWhen, handled, reads, calls };
 
   function genTemplateUncached(tpl) {
     const t = parseTemplate(tpl);
@@ -173,12 +178,33 @@ export function createTemplateCompiler(ctx) {
     const dynBody = i => {
       const b = arrowBody(exprs[i]);
       if (b) return `(${source(b)})`;
-      return hasCall(exprs[i], isHtmlTag) ? `(${src(i)})` : null;
+      return calls(exprs[i]) ? `(${src(i)})` : null;
     };
     const noDirective = (i, where) => {
       const e = exprs[i];
       if (isEach(e) || isWhen(e))
         err(`${e.callee.name || e.callee.property.name}() can only be used as content, not in ${where}`, 'Write it between tags: html`<ul>${each(…)}</ul>`.', e);
+    };
+
+    // Holes of a live each() row that read only its item / index (no other call): one effect per template
+    // re-evaluates them all and writes the ones that changed, instead of an effect per hole.
+    const readsRow = e => {
+      let found = false;
+      walk(e, n => {
+        if (found || isFn(n) || isHtmlTag(n)) return false;
+        if (reads.has(n)) found = true;
+      });
+      return found;
+    };
+    const rowOnly = i => {
+      const e = exprs[i];
+      return readsRow(e) && !hasCall(e, isHtmlTag) && !hasFnOrTemplate(e, isHtmlTag) && !isEach(e) && !isWhen(e);
+    };
+    const group = [], groupVars = [];
+    const memo = (value, write) => {
+      const k = group.length, pv = `_$$g${k}`;
+      groupVars.push(pv);
+      group.push(`if (${pv} !== (_$$t = (${value}))) { ${pv} = _$$t; ${write} }`);
     };
 
     const parts = new Map(); // root hole index -> its part in the returned array
@@ -201,7 +227,14 @@ export function createTemplateCompiler(ctx) {
         const e = exprs[b.index], at = b.marker ? `, ${b.marker}` : '';
         if (isEach(e)) stmts.push(emitEach(e, b.parent, b.marker, api, err));
         else if (isWhen(e)) stmts.push(`${use('insert')}(${b.parent}, ${whenCall(e, api, err)}${at});`);
-        else {
+        else if (rowOnly(b.index)) {
+          if (b.marker === null) memo(src(b.index), `${use('text')}(${b.parent}, _$$t);`);
+          else {
+            const n = `_$$n${groupVars.length}`;
+            groupVars.push(n);
+            memo(src(b.index), `${n} = ${use('place')}(${b.parent}, _$$t, ${n}, ${b.marker});`);
+          }
+        } else {
           const body = dynBody(b.index);
           stmts.push(`${use('insert')}(${b.parent}, ${body ? `() => ${body}` : src(b.index)}${at});`);
         }
@@ -220,18 +253,27 @@ export function createTemplateCompiler(ctx) {
       } else if (name[0] === '.') {
         // a property gets the value as is (a function stays a function); it is reactive when it calls one
         const p = name.slice(1), target = IDENT.test(p) ? `${v}.${p}` : `${v}[${JSON.stringify(p)}]`;
-        if (hasCall(exprs[single], isHtmlTag)) stmts.push(`${use('effect')}(() => { ${target} = (${src(single)}); });`);
+        if (rowOnly(single)) memo(src(single), `${target} = _$$t;`);
+        else if (calls(exprs[single])) stmts.push(`${use('effect')}(() => { ${target} = (${src(single)}); });`);
         else stmts.push(`${target} = ${src(single)};`);
       } else if (name[0] === '?') {
         const n = JSON.stringify(name.slice(1)), body = dynBody(single);
-        if (body) stmts.push(`${use('effect')}(() => { ${v}.toggleAttribute(${n}, !!${body}); });`);
+        if (rowOnly(single)) memo(src(single), `${v}.toggleAttribute(${n}, !!_$$t);`);
+        else if (body) stmts.push(`${use('effect')}(() => { ${v}.toggleAttribute(${n}, !!${body}); });`);
         else stmts.push(`${use('bool')}(${v}, ${n}, ${src(single)});`);
       } else if (single >= 0) {
         const n = JSON.stringify(name), body = dynBody(single);
-        if (body) stmts.push(`${use('effect')}(() => { ${use('setAttr')}(${v}, ${n}, ${body}); });`);
+        if (rowOnly(single)) memo(src(single), `${use('setAttr')}(${v}, ${n}, _$$t);`);
+        else if (body) stmts.push(`${use('effect')}(() => { ${use('setAttr')}(${v}, ${n}, ${body}); });`);
         else stmts.push(`${use('attr')}(${v}, ${n}, ${src(single)});`);
       } else {
         // class="a ${x} b"
+        const holes = a.parts.filter(p => typeof p !== 'string').map(p => p.hole);
+        if (holes.some(rowOnly) && holes.every(i => rowOnly(i) || !dynBody(i))) {
+          const value = a.parts.map(p => (typeof p === 'string' ? JSON.stringify(p) : `${use('str')}(${src(p.hole)})`)).join(' + ');
+          memo(value, `${use('setAttr')}(${v}, ${JSON.stringify(name)}, _$$t);`);
+          continue;
+        }
         let dyn = false;
         const pieces = a.parts.map(p => {
           if (typeof p === 'string') return JSON.stringify(p);
@@ -245,6 +287,8 @@ export function createTemplateCompiler(ctx) {
       }
     }
 
+    if (group.length)
+      stmts.push(`let ${groupVars.join(', ')}; ${use('effect')}(() => { let _$$t; ${group.join(' ')} });`);
     const name = register(t);
     if (t.rootHoles) {
       const items = t.roots.map((n, k) => (n.type === 'hole' ? parts.get(n.index) : `_$$r.childNodes[${k}]`));
@@ -282,9 +326,58 @@ function genericEach(e, api, err) {
   checkEach(e, api, err);
   const { source, use } = api;
   const [items, row, opts] = e.arguments;
-  // tell the runtime about an index parameter (row.length misses defaults and rest)
-  const ix = (row.type === 'ArrowFunctionExpression' || row.type === 'FunctionExpression') && (row.params.length > 1 || row.params.some(p => p.type === 'RestElement'));
-  return `${use('each')}(() => (${source(items)}), ${source(row)}${opts || ix ? `, ${opts ? source(opts) : 'undefined'}` : ''}${ix ? ', 1' : ''})`;
+  const inline = row.type === 'ArrowFunctionExpression' || row.type === 'FunctionExpression';
+  // flags: 1 = an index parameter (row.length misses defaults and rest), 2 = live row (see liveRow)
+  const ix = inline && (row.params.length > 1 || row.params.some(p => p.type === 'RestElement'));
+  const live = inline && liveRow(row, api.reads);
+  const flags = (ix ? 1 : 0) | (live ? 2 : 0);
+  let rowSrc = source(row);
+  if (live) {
+    const names = ['_$$it', '_$$ix'].slice(0, row.params.length);
+    const body = row.body.type === 'BlockStatement' ? source(row.body) : `(${source(row.body)})`;
+    rowSrc = row.type === 'ArrowFunctionExpression' ? `(${names.join(', ')}) => ${body}` : `function (${names.join(', ')}) ${body}`;
+  }
+  return `${use('each')}(() => (${source(items)}), ${rowSrc}${opts || flags ? `, ${opts ? source(opts) : 'undefined'}` : ''}${flags ? `, ${flags}` : ''})`;
+}
+
+/**
+ * A live row keeps its DOM while its key stays: its item / index parameters are read through
+ * getters (`r.n` -> `_$$it().n`), so holes that use them update in place. Only for plain identifier
+ * parameters that the row never re-declares or assigns; otherwise the row is created again instead.
+ */
+function liveRow(row, reads) {
+  if (row.async || row.generator || row.params.length > 2 || row.params.some(p => p.type !== 'Identifier')) return false;
+  const names = new Map(row.params.map((p, k) => [p.name, k ? '_$$ix()' : '_$$it()']));
+  let ok = true;
+  const refs = [];
+  const visit = (n, parent, key) => {
+    if (!ok || !n || typeof n.type !== 'string') return;
+    if (n.type === 'Identifier' && names.has(n.name)) {
+      const declared =
+        ((parent.type === 'VariableDeclarator' || parent.type === 'FunctionDeclaration' || parent.type === 'ClassDeclaration' || parent.type === 'FunctionExpression' || parent.type === 'ClassExpression') && key === 'id') ||
+        key === 'params' || parent.type === 'CatchClause' || parent.type === 'AssignmentPattern' || parent.type === 'RestElement' || parent.type === 'ArrayPattern' ||
+        (parent.type === 'Property' && key === 'value' && parent.__pattern);
+      const assigned = (parent.type === 'AssignmentExpression' && key === 'left') || parent.type === 'UpdateExpression';
+      if (declared || assigned) ok = false; // re-declared or assigned: keep the plain value (row is recreated)
+      else if ((parent.type === 'MemberExpression' && key === 'property' && !parent.computed) || (parent.type === 'Property' && key === 'key' && !parent.computed) ||
+        (parent.type === 'MethodDefinition' && key === 'key') || parent.type === 'LabeledStatement' || parent.type === 'BreakStatement' || parent.type === 'ContinueStatement') {
+        // a property name or a label, not a reference
+      } else refs.push([n, parent]);
+      return;
+    }
+    if (n.type === 'ObjectPattern') for (const p of n.properties) p.__pattern = true;
+    for (const k in n) {
+      if (k === '__pattern') continue;
+      const v = n[k];
+      if (Array.isArray(v)) for (const c of v) visit(c, n, k);
+      else if (v && typeof v.type === 'string') visit(v, n, k);
+    }
+  };
+  visit(row.body, row, 'body');
+  if (!ok) return false;
+  for (const [n, parent] of refs)
+    reads.set(n, parent.type === 'Property' && parent.shorthand ? `${n.name}: ${names.get(n.name)}` : names.get(n.name));
+  return true;
 }
 
 /** `when(cond, yes, no)` with every argument as a function. */

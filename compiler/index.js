@@ -76,8 +76,9 @@ export function compile(code, { id = 'unknown', moduleName = 'hayate', sourceMap
   const templates = new Map(); // kind + html -> { name, html, kind }
   const helpers = new Set();
   const handled = new Set(); // each() / when() calls compiled in place
+  const reads = new Map(); // identifier node -> getter call replacing it (the item / index of a live each() row)
   const use = name => (helpers.add(name), `_$${name}`);
-  const { genTemplate } = createTemplateCompiler({ code, use, isHtmlTag, isEach, isWhen, templates, handled, fail });
+  const { genTemplate } = createTemplateCompiler({ code, use, isHtmlTag, isEach, isWhen, templates, handled, reads, fail });
 
   const ms = new MagicString(code);
   const outermost = [];

@@ -1,16 +1,16 @@
 // Fast lists: `${each(items, row => html`<one element>…`, { key })}` compiled into a row record
 // factory for src/list.js. Returns null when the row cannot be compiled this way; the generic each()
 // then handles it (same behaviour, a scope per row).
-import { hasCall, hasFnOrTemplate, IDENT } from './ast.js';
+import { hasFnOrTemplate, IDENT } from './ast.js';
 
 const prop = p => (IDENT.test(p) ? `.${p}` : `[${JSON.stringify(p)}]`);
 
 /** `sel() === row.key` (either side), optionally as the test of `? a : b` with plain branches: the signal name. */
-function selectorOf(e, rowName, keyProp, isHtmlTag) {
+function selectorOf(e, rowName, keyProp, isHtmlTag, calls) {
   if (!rowName || !keyProp) return null;
   let test = e;
   if (e.type === 'ConditionalExpression') {
-    for (const b of [e.consequent, e.alternate]) if (hasCall(b, isHtmlTag) || hasFnOrTemplate(b, isHtmlTag)) return null;
+    for (const b of [e.consequent, e.alternate]) if (calls(b) || hasFnOrTemplate(b, isHtmlTag)) return null;
     test = e.test;
   }
   // only ===: the list finds rows with Map lookups, which compare strictly
@@ -24,7 +24,7 @@ function selectorOf(e, rowName, keyProp, isHtmlTag) {
 }
 
 export function emitList(call, parent, marker, api, err) {
-  const { source, parseTemplate, layout, register, use, isHtmlTag, isEach, isWhen } = api;
+  const { source, parseTemplate, layout, register, use, isHtmlTag, isEach, isWhen, calls } = api;
   const [items, row, opts] = call.arguments;
   if (row.type !== 'ArrowFunctionExpression' || row.async || !row.params.length || row.params.length > 2) return null;
   // (item) or (item, index): no defaults or rest (the generic each() handles those)
@@ -92,9 +92,9 @@ export function emitList(call, parent, marker, api, err) {
     let mode = 'memo';
     for (const i of holes) {
       const e = exprs[i];
-      const s = selectorOf(e, rowName, keyProp, isHtmlTag);
+      const s = selectorOf(e, rowName, keyProp, isHtmlTag, calls);
       if (s) sigs.add(s);
-      else if (hasCall(e, isHtmlTag)) mode = 'dyn';
+      else if (calls(e)) mode = 'dyn';
     }
     let value;
     if (b.type === 'attr' && !(b.a.parts.length === 1 && typeof b.a.parts[0] !== 'string'))

@@ -1,6 +1,6 @@
 // hayate DOM runtime. Everything here except `mount` is called by compiled templates
 // (imported from "hayate/internal"); `each` / `when` in a template hole compile to these.
-import { computed, bind, root, untrack, onCleanup, scope, runIn, dispose } from './signals.js';
+import { signal, computed, bind, root, untrack, onCleanup, scope, runIn, dispose } from './signals.js';
 
 const isArray = Array.isArray;
 
@@ -166,17 +166,21 @@ export const c = (component, ...args) => untrack(() => component(...args));
 
 /**
  * Keyed list, for rows the compiler cannot turn into a fast list (src/list.js): each row has its own
- * scope. A row is created once per key and reused while `item` stays the same object (a replaced
- * item gets a new row); rows are moved, not re-rendered, when the order changes. When the row
- * function takes an index, a row whose index changed is created again (the index is a plain number).
- * Compiled from `${each(items, row, { key })}`: `list` is `() => items`.
+ * scope, and rows are moved, not re-rendered, when the order changes.
+ * Compiled from `${each(items, row, { key })}`: `list` is `() => items`. `flags`: 1 = the row takes an
+ * index, 2 = "live" rows: the compiler rewrote an inline row function to read its item and index
+ * through getters, so a row is kept while its key stays (a replaced item / changed index only sets
+ * the row's signals). Without 2 (a named row function, a destructured item), a row is created again
+ * when its item object or its index changes.
  */
-export const each = (list, row, opts, ix) => {
+export const each = (list, row, opts, flags = 0) => {
   const k = opts && opts.key;
   const key = k == null ? v => v : typeof k === 'function' ? k : v => v[k];
-  const map = new Map(); // key -> row scope (v = item, a = DOM node(s), b = index, h = visit stamp)
+  // key -> row scope: v = item (live: a signal of it), a = DOM node(s), b = index (live: a signal), h = visit stamp
+  const map = new Map();
   let prev = [], prevItems = [], prevNodes = [], stamp = 0, multi = 0;
-  const withIndex = !!ix || row.length > 1; // ix: the compiler saw an index parameter (row.length misses defaults)
+  const live = flags & 2, withIndex = flags & 1 || row.length > 1; // (row.length misses defaults)
+  const itemOf = live ? e => e.v.v : e => e.v;
   onCleanup(() => {
     for (let i = 0; i < prev.length; i++) dispose(prev[i]);
   });
@@ -197,7 +201,7 @@ export const each = (list, row, opts, ix) => {
     while (start < min && items[start] === prevItems[start]) start++;
     if (start === n && n === pn) return done(prevNodes, prevNodes, 0, 0);
     // with an index, tail rows keep their index only when the length is unchanged
-    while (end > start && pend > start && (!withIndex || n === pn) && items[end - 1] === prevItems[pend - 1]) end--, pend--;
+    while (end > start && pend > start && (!withIndex || live || n === pn) && items[end - 1] === prevItems[pend - 1]) end--, pend--;
     const head = start, tail = n - end;
     const mid = new Array(end - start), midNodes = new Array(end - start);
     // 2. inside the changed window: rows that only swapped ends (a <-> b) need no lookup either
@@ -207,15 +211,18 @@ export const each = (list, row, opts, ix) => {
         mid[s - start] = prev[s];
         midNodes[s - start] = prevNodes[s];
         s++;
-      } else if (withIndex) break; // the moves below change indexes: rows are matched (and recreated) by key
+      } else if (withIndex && !live) break; // the moves below change indexes: rows are matched (and recreated) by key
       else if (items[e2 - 1] === prevItems[pe - 1]) {
         e = mid[--e2 - start] = prev[--pe];
         midNodes[e2 - start] = prevNodes[pe];
+        if (withIndex) e.b.set(e2);
       } else if (items[s] === prevItems[pe - 1] && items[e2 - 1] === prevItems[s]) {
         e = mid[--e2 - start] = prev[s];
         midNodes[e2 - start] = prevNodes[s];
+        if (withIndex) e.b.set(e2);
         e = mid[s - start] = prev[--pe];
         midNodes[s - start] = prevNodes[pe];
+        if (withIndex) e.b.set(s);
         s++;
       } else break;
     }
@@ -226,11 +233,19 @@ export const each = (list, row, opts, ix) => {
       const item = items[i];
       k = key(item, i);
       e = fresh ? undefined : map.get(k);
-      if (e === undefined || e.v !== item || e.h === stamp || (withIndex && e.b !== i)) {
+      if (live && e !== undefined && e.h !== stamp) {
+        if (e.v.v !== item) e.v.set(item);
+        if (withIndex) e.b.set(i);
+      } else if (live || e === undefined || e.v !== item || e.h === stamp || (withIndex && e.b !== i)) {
         e = scope();
-        e.v = item;
-        e.b = i;
-        const r = runIn(e, row, item, i);
+        if (live) {
+          e.v = signal(item);
+          e.b = withIndex ? signal(i) : i;
+        } else {
+          e.v = item;
+          e.b = i;
+        }
+        const r = runIn(e, row, e.v, e.b);
         if (!single((e.a = r && r.nodeType === 11 ? [...r.childNodes] : r))) multi++;
         map.set(k, e);
       }
@@ -243,7 +258,7 @@ export const each = (list, row, opts, ix) => {
     for (i = s; i < pe; i++) {
       e = prev[i];
       if (e.h !== stamp) {
-        if (n && map.get((k = key(e.v, i))) === e) map.delete(k);
+        if (n && map.get((k = key(itemOf(e), i))) === e) map.delete(k);
         if (!single(e.a)) multi--;
         dispose(e);
       }
@@ -256,6 +271,8 @@ export const each = (list, row, opts, ix) => {
         seen.add(k);
       }
     }
+    // live rows after the window moved by the length change: their index signal follows
+    if (live && withIndex && n !== pn) for (i = pend; i < pn; i++) prev[i].b.set(i + n - pn);
     const from = prevNodes;
     // native copies for the untouched parts
     prev = prev.slice(0, head).concat(mid, prev.slice(pend));

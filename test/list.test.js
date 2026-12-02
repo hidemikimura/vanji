@@ -158,25 +158,78 @@ test('fast list events: a throwing handler does not stop the outer ones; element
   assert.throws(later[0], /boom/);
 });
 
-test('generic each: a scope per row, replaced items and changed indexes recreate the row', async () => {
+test('generic each: a row is kept while its key stays; the item and index it reads update in place', async () => {
   const m = await load(H + `
     export const log = [];
-    export const rows = signal([1, 2, 3].map(id => ({ id })));
+    export const rows = signal([1, 2, 3].map(id => ({ id, n: 'r' + id })));
     export const ul = html\`<ul>\${each(rows(), (r, i) => {
       onCleanup(() => log.push('dispose ' + r.id));
-      return html\`<li>\${i}:\${r.id}</li>\`;
+      return html\`<li title=\${r.n}>\${i}:\${r.n}</li>\`;
     }, { key: 'id' })}</ul>\`;`);
-  const first = m.ul.children[0];
-  assert.equal(m.ul.textContent, '0:11:22:3');
+  const [a, b, c] = m.ul.children;
+  assert.equal(m.ul.textContent, '0:r11:r22:r3');
   m.rows.update(l => l.filter(r => r.id !== 2));
-  assert.equal(m.ul.textContent, '0:11:3');
-  assert.deepEqual(m.log.splice(0).sort(), ['dispose 2', 'dispose 3'], 'row 3 moved from index 2 to 1: recreated');
-  assert.equal(m.ul.children[0], first, 'rows whose index did not change are kept');
-  m.rows.update(l => [{ id: 1 }, l[1]]);
-  assert.equal(m.ul.textContent, '0:11:3');
-  assert.notEqual(m.ul.children[0], first, 'a replaced item gets a new row');
+  assert.equal(m.ul.textContent, '0:r11:r3');
+  assert.deepEqual(m.log.splice(0), ['dispose 2'], 'only the removed row is disposed');
+  assert.deepEqual([...m.ul.children], [a, c], 'row 3 moved and kept its element; its index updated');
+  m.rows.update(l => [{ id: 1, n: 'one' }, l[1]]);
+  assert.equal(m.ul.textContent, '0:one1:r3');
+  assert.equal(m.ul.children[0], a, 'a replaced item updates its row in place');
+  assert.equal(a.title, 'one');
+  assert.deepEqual(m.log, []);
+  m.rows.update(l => [l[1], l[0]]);
+  assert.equal(m.ul.textContent, '0:r31:one');
+  assert.deepEqual([...m.ul.children], [c, a]);
   m.rows.set([]);
   assert.equal(m.ul.innerHTML, '');
+  assert.deepEqual(m.log.sort(), ['dispose 1', 'dispose 3']);
+});
+
+test('generic each: what a row creates (an editor in onMount / ref) survives item replacement', async () => {
+  const m = await load(H + `
+    import { onMount } from 'hayate';
+    export const made = [], seen = [];
+    export const rows = signal([{ id: 1, text: 'a' }]);
+    export const ul = html\`<ul>\${each(rows(), d => {
+      let box;
+      onMount(() => made.push(box));
+      return html\`<li><div ref=\${el => (box = el)}></div><button @click=\${() => seen.push(d.text)}>\${d.text}</button></li>\`;
+    }, { key: 'id' })}</ul>\`;`);
+  host().append(m.ul);
+  await new Promise(r => setTimeout(r));
+  const box = m.ul.querySelector('div');
+  m.rows.set([{ id: 1, text: 'b' }]);
+  await new Promise(r => setTimeout(r));
+  assert.equal(m.ul.querySelector('div'), box);
+  assert.equal(m.made.length, 1, 'created once');
+  m.ul.querySelector('button').click();
+  assert.deepEqual(m.seen, ['b'], 'handlers see the current item');
+  assert.equal(m.ul.querySelector('button').textContent, 'b');
+});
+
+test('generic each: multi-node rows are kept too; a named row component or a destructured item still recreates', async () => {
+  const m = await load(H + `
+    export const rows = signal([{ id: 1, n: 'a' }]);
+    export const two = html\`<dl>\${each(rows(), r => html\`<dt>\${r.n}</dt><dd>-</dd>\`, { key: 'id' })}</dl>\`;
+    const Row = r => html\`<li>\${r.n}</li>\`;
+    export const named = html\`<ul>\${each(rows(), Row, { key: 'id' })}</ul>\`;
+    export const destructured = html\`<ul>\${each(rows(), ({ n }) => { return html\`<li>\${n}</li>\`; }, { key: 'id' })}</ul>\`;`);
+  const dt = m.two.firstChild, li = m.named.firstChild, li2 = m.destructured.firstChild;
+  m.rows.set([{ id: 1, n: 'b' }]);
+  assert.equal(m.two.textContent, 'b-');
+  assert.equal(m.two.firstChild, dt);
+  assert.equal(m.named.textContent, 'b');
+  assert.notEqual(m.named.firstChild, li);
+  assert.equal(m.destructured.textContent, 'b');
+  assert.notEqual(m.destructured.firstChild, li2);
+});
+
+test('compiler: an inline generic row reads its item and index through getters', () => {
+  const out = c("const rows = signal([]); html`<ul>${each(rows(), (r, i) => { const label = r.n; return html`<li @click=${() => pick(r)}>${i}:${r.n}${label}</li>`; }, { key: 'id' })}</ul>`;");
+  assert.match(out.code, /_\$each\(\(\) => \(rows\(\)\), \(_\$\$it, _\$\$ix\) => \{ const label = _\$\$it\(\)\.n;/);
+  assert.match(out.code, /pick\(_\$\$it\(\)\)/);
+  assert.match(out.code, /_\$effect\(\(\) => \{ let _\$\$t; if \(_\$\$g0 !== \(_\$\$t = \(_\$\$ix\(\)\)\)\)[^}]*\} if \(_\$\$g1 !== \(_\$\$t = \(_\$\$it\(\)\.n\)\)\)/, 'holes that read only the item / index share one effect');
+  assert.match(out.code, /\{ key: 'id' \}, 3\)/, 'flags: index (1) + live item (2)');
 });
 
 test('each(): randomised updates always match a fresh render (fast and generic rows)', async () => {

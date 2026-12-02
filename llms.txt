@@ -74,9 +74,14 @@ whole component again whenever user changes.
 - row receives (item, index); index is a plain number and stays correct when rows move.
 - Selection is cheap however long the list is: `class=${selected() === row.id ? 'on' : ''}` touches only
   the old and the new row when `selected` changes (when key is that property).
-- Fastest rows: one root element per row; holes that read item fields directly. Holes that call functions
-  still work (an effect per row). Rows with nested templates, components or a block body are supported too
-  (a scope per row; a replaced item re-creates that row).
+- A row is created once per key and KEPT while its key stays: a replaced item (or a changed index) only
+  updates the parts that use it, so DOM made by the row (an editor created in onMount / ref) survives.
+  Read the item inside holes / handlers; a value copied at the top of a block body (const t = r.title)
+  stays as it was when the row was created.
+- Exceptions that re-create the row when its item is replaced: a row function passed by name
+  (each(items(), Row, …)) or one that destructures its item (({ id }) => …). Write r => Row(r) or r => …r.id.
+- Fastest rows: one root element per row; holes that read item fields directly. Rows with a block body,
+  several root nodes, nested templates or components work the same (a little more memory per row).
 
 ## Conditionals
 

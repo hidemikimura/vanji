@@ -20,14 +20,16 @@ export const isFn = n =>
  * THE template rule: a hole whose expression calls a function is reactive. Calls inside nested
  * functions or nested html`` templates do not count (they do not run when the hole is evaluated).
  */
-export const hasCall = (node, isHtmlTag) => {
+export const hasCall = (node, isHtmlTag, reads = NONE) => {
   let found = false;
   walk(node, n => {
     if (found || isFn(n) || isHtmlTag(n)) return false;
-    if (n.type === 'CallExpression' || n.type === 'TaggedTemplateExpression') found = true;
+    // `reads`: identifiers the compiler turns into getter calls (the item / index of a live each() row)
+    if (n.type === 'CallExpression' || n.type === 'TaggedTemplateExpression' || reads.has(n)) found = true;
   });
   return found;
 };
+const NONE = new Set();
 
 /** Does the expression contain a function or a nested html`` template (anywhere)? */
 export const hasFnOrTemplate = (node, isHtmlTag) => {
