@@ -27,7 +27,7 @@ test('plugin: other files are compiled as before, node_modules are left alone', 
   const p = vanji();
   p.configResolved({ isProduction: true });
   const warnings = [];
-  const out = p.transform.call({ warn: w => warnings.push(w) }, "import { html } from 'vanji'; export const a = html`<p>x</p>`;", '/app/a.js');
+  const out = p.transform.call({ warn: w => warnings.push(w) }, "import { html } from '@hidemikimura/vanji'; export const a = html`<p>x</p>`;", '/app/a.js');
   assert.match(out.code, /_\$template\("<p>x<\/p>"\)/);
-  assert.equal(p.transform("import { html } from 'vanji';", '/app/node_modules/x/index.js'), null);
+  assert.equal(p.transform("import { html } from '@hidemikimura/vanji';", '/app/node_modules/x/index.js'), null);
 });

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { load, host } from './helper.js';
 import { compile } from '../compiler/index.js';
 
-const H = `import { html, signal, each, when, onCleanup } from 'vanji';\n`;
+const H = `import { html, signal, each, when, onCleanup } from '@hidemikimura/vanji';\n`;
 const c = body => compile(H + body, { id: 'x.js' });
 
 test('compiler: simple rows become a fast list, others use the generic each()', () => {
@@ -187,7 +187,7 @@ test('generic each: a row is kept while its key stays; the item and index it rea
 
 test('generic each: what a row creates (an editor in onMount / ref) survives item replacement', async () => {
   const m = await load(H + `
-    import { onMount } from 'vanji';
+    import { onMount } from '@hidemikimura/vanji';
     export const made = [], seen = [];
     export const rows = signal([{ id: 1, text: 'a' }]);
     export const ul = html\`<ul>\${each(rows(), d => {
@@ -298,7 +298,7 @@ test('review: events dispatched without bubbles still reach row handlers (and on
 
 test('review: ref in a fast row belongs to the row (cleanups and effects survive other rows changing)', async () => {
   const m = await load(H + `
-    import { effect } from 'vanji';
+    import { effect } from '@hidemikimura/vanji';
     export const log = [];
     export const s = signal(0);
     export const rows = signal([{ id: 1 }]);

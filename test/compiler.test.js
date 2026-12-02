@@ -2,12 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { compile } from '../compiler/index.js';
 
-const c = body => compile(`import { html, signal, computed } from 'vanji';\n${body}`, { id: 'x.js' });
+const c = body => compile(`import { html, signal, computed } from '@hidemikimura/vanji';\n${body}`, { id: 'x.js' });
 const fails = (body, re) => assert.throws(() => c(body), e => (assert.match(e.message, re), true));
 
 test('files without html`` are left alone', () => {
   assert.equal(compile(`const a = 1;`), null);
-  assert.equal(compile(`import { signal } from 'vanji'; const a = signal(1);`), null);
+  assert.equal(compile(`import { signal } from '@hidemikimura/vanji'; const a = signal(1);`), null);
   assert.equal(compile(`import { html } from 'lit'; html\`<p></p>\`;`), null);
 });
 
@@ -18,8 +18,8 @@ test('static template compiles to a single clone call', () => {
 });
 
 test('aliased and namespace imports', () => {
-  assert.match(compile("import { html as h } from 'vanji'; h`<p></p>`;").code, /_tmpl\$0\(\)/);
-  assert.match(compile("import * as H from 'vanji'; H.html`<p></p>`;").code, /_tmpl\$0\(\)/);
+  assert.match(compile("import { html as h } from '@hidemikimura/vanji'; h`<p></p>`;").code, /_tmpl\$0\(\)/);
+  assert.match(compile("import * as H from '@hidemikimura/vanji'; H.html`<p></p>`;").code, /_tmpl\$0\(\)/);
 });
 
 test('the rule in the output: a hole that calls a function becomes an effect, others are set once', () => {

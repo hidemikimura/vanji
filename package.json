@@ -1,27 +1,46 @@
 {
-  "name": "vanji",
+  "name": "@hidemikimura/vanji",
   "version": "0.1.0",
-  "description": "html`` テンプレート + シグナル + 事前コンパイルの超軽量 UI フレームワーク（vanilla JS に近い速さ）",
+  "description": "A tiny compile-time UI framework: html`` templates + signals, close to vanilla JS in speed and memory",
+  "keywords": ["ui", "framework", "signals", "reactive", "compiler", "vite", "html-template", "fine-grained"],
+  "author": "hidemikimura",
+  "license": "MIT",
   "type": "module",
   "sideEffects": false,
+  "engines": {
+    "node": ">=18"
+  },
   "exports": {
     ".": {
       "types": "./src/index.d.ts",
       "default": "./src/index.js"
     },
-    "./compiler": "./compiler/index.js",
-    "./vite": "./compiler/vite.js",
-    "./internal": "./src/internal.js"
+    "./vite": {
+      "types": "./compiler/vite.d.ts",
+      "default": "./compiler/vite.js"
+    },
+    "./compiler": {
+      "types": "./compiler/index.d.ts",
+      "default": "./compiler/index.js"
+    },
+    "./internal": "./src/internal.js",
+    "./llms.txt": "./llms.txt",
+    "./package.json": "./package.json"
   },
   "files": [
     "src",
     "compiler",
     "llms.txt",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "test": "node --test test/*.test.js",
-    "size": "node scripts/size.js"
+    "size": "node scripts/size.js",
+    "prepublishOnly": "npm test"
   },
   "dependencies": {
     "acorn": "^8.12.0",

@@ -29,7 +29,7 @@ export class CompileError extends Error {
  * @returns {{ code: string, map: object | null, warnings: Array<{message: string, line: number, column: number}> } | null}
  *          null when the file has no html`` templates
  */
-export function compile(code, { id = 'unknown', moduleName = 'vanji', sourceMap = true } = {}) {
+export function compile(code, { id = 'unknown', moduleName = '@hidemikimura/vanji', sourceMap = true } = {}) {
   if (!code.includes(moduleName)) return null;
 
   let ast;

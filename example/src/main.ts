@@ -1,4 +1,4 @@
-import { html, signal, computed, each, when, mount } from 'vanji';
+import { html, signal, computed, each, when, mount } from '@hidemikimura/vanji';
 
 // ---- Counter: a component is a plain function that returns DOM ----
 const Counter = (start = 0) => {

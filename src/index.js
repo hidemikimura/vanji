@@ -4,7 +4,7 @@ import { DEV } from './dev.js';
 
 const notCompiled = name => () => {
   throw new Error(
-    !DEV ? 'vanji: not compiled' : `[vanji] ${name} was not compiled. Add the plugin to your build: import vanji from "vanji/vite" -> plugins: [vanji()]` +
+    !DEV ? 'vanji: not compiled' : `[vanji] ${name} was not compiled. Add the plugin to your build: import vanji from "@hidemikimura/vanji/vite" -> plugins: [vanji()]` +
       (name === 'html`...`' ? '' : `, and write ${name} directly in a template hole: html\`<ul>\${${name.slice(0, -2)}(…)}</ul>\``)
   );
 };

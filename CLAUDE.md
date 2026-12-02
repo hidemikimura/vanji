@@ -23,7 +23,7 @@ v2（2026-12、thane を参考にした作り直し）の設計。経緯と比�
 - **イベント**: リスト外は素の `addEventListener`（修飾子なし）。リストの行の中のバブリングするイベントは、リストの親要素の 1 リスナーで受ける
 - **リスト**: `each(items, row, { key })` を穴の中に直接書く。アイテムはイミュータブルに更新し、同じキーで別オブジェクトに入れ替わると行を差分更新する。index はただの数値
 - 状態更新はイミュータブル（`list.update(l => [...l, x])`）
-- 名前は `vanji`（2026-12 に決定。「vanilla JS」から。旧名 hayate は仮称）。npm の空きは確認済みだが未確保（未公開）。再び改名するときは package.json の `name`、プラグインの `moduleName` の既定値、`from 'vanji'` を使う全ファイルを合わせる
+- 名前は `vanji`（2026-12 に決定。「vanilla JS」から。旧名 hayate は仮称）。npm では **`@hidemikimura/vanji`** として公開する（MIT、0.1.0 から）。利用者は `from '@hidemikimura/vanji'` / `'@hidemikimura/vanji/vite'` と書き、プラグインの `moduleName` の既定値もこの名前。再び改名するときは package.json の `name`、`moduleName` の既定値（compiler/index.js と compiler/vite.js）、import を書く全ファイル（テスト・サンプル・ベンチ・ドキュメント）、`bench` と `example` の依存のキーを合わせる
 
 ## 構成
 
@@ -155,7 +155,21 @@ v2 で、重い操作は素の JS・thane とほぼ同じになった（v1 は 1
 ## 次の作業（上から順に）
 
 1. **10 行おきの更新を詰める**（素の JS の 1.89〜2.00 倍、thane 1.44〜1.62 倍）。プロファイル（`profile.mjs` ではなく操作を 200 回繰り返して測った内訳）では、テキストの書き換え（`text()`）が thane の行更新より少し重く、差分処理（`u`・`refresh`・`untrack`）も thane の `reconcile` より重い。推測で直さず、内訳を取り直してから
-2. 改名と npm 公開の準備
+2. npm 公開（準備済み。手順は下の「公開の手順」）
+
+## 公開の手順
+
+公開は npm のアカウントでのログインと 2 段階認証が要るので、持ち主が実行する。
+
+```sh
+npm test                    # prepublishOnly でも走る
+npm pack --dry-run          # 入るファイル: src / compiler / llms.txt / README.md / LICENSE / package.json
+npm login
+npm publish                 # publishConfig.access = public（スコープ付きでも公開になる）
+```
+
+- 版を上げるときは `npm version patch|minor` を使う（0.x のあいだは、公開 API を変えたら minor を上げる）
+- 公開前の確認として、`npm pack` した tarball を新しい Vite プロジェクトに入れてビルドと動作を確かめた（2026-12、0.1.0）
 
 ## 作業ルール
 

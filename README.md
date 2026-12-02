@@ -12,14 +12,19 @@
 
 ## 使い方
 
+```sh
+npm install @hidemikimura/vanji
+npm install -D vite
+```
+
 ```js
 // vite.config.js
-import vanji from 'vanji/vite';
+import vanji from '@hidemikimura/vanji/vite';
 export default { plugins: [vanji()] };
 ```
 
 ```js
-import { html, signal, computed, mount } from 'vanji';
+import { html, signal, computed, mount } from '@hidemikimura/vanji';
 
 const Counter = () => {
   const count = signal(0);
@@ -33,7 +38,9 @@ const Counter = () => {
 mount(Counter, document.getElementById('app'));
 ```
 
-TypeScript は Vite が先に JS へ変換するので、そのまま `.ts` で書けます（`example/` 参照）。
+TypeScript は Vite が先に JS へ変換するので、そのまま `.ts` で書けます（`example/` 参照）。型定義は同梱しています。
+
+AI に書かせるときは、パッケージに同梱の全仕様 `node_modules/@hidemikimura/vanji/llms.txt` を読ませてください。
 
 本番ビルド（Vite の `vite build`、Rollup では `NODE_ENV=production`）では、プラグインがランタイムの開発時だけのコード（長いエラーメッセージ、`s.set` の切り離しの検査）を取り除きます。明示したいときは `vanji({ dev: true })` / `vanji({ dev: false })` と書きます。
 
@@ -224,3 +231,7 @@ bench/              素の JS / lit-html / Solid / Svelte / thane との比較�
 ## 未実装
 
 HMR の状態保持、SSR。
+
+## ライセンス
+
+MIT

@@ -1,4 +1,4 @@
-// Vite / Rollup plugin. Usage: import vanji from 'vanji/vite'; export default { plugins: [vanji()] }
+// Vite / Rollup plugin. Usage: import vanji from '@hidemikimura/vanji/vite'; export default { plugins: [vanji()] }
 import { fileURLToPath } from 'node:url';
 import { compile } from './index.js';
 
@@ -15,7 +15,7 @@ export const withoutDev = code =>
  *   dev: keep long error messages and dev-only checks. Default: on, except in production builds
  *   (Vite: config.isProduction; Rollup: NODE_ENV === 'production').
  */
-export default function vanji({ include = /\.[cm]?[jt]sx?$/, exclude = /node_modules/, moduleName = 'vanji', dev } = {}) {
+export default function vanji({ include = /\.[cm]?[jt]sx?$/, exclude = /node_modules/, moduleName = '@hidemikimura/vanji', dev } = {}) {
   let production = dev === undefined ? process.env.NODE_ENV === 'production' : !dev;
   return {
     name: 'vanji',

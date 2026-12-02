@@ -1,4 +1,4 @@
-import { html, signal, each, mount } from 'vanji';
+import { html, signal, each, mount } from '@hidemikimura/vanji';
 import { label, newId, install } from './common.js';
 
 // Rows are plain objects updated immutably (a replaced row object updates its <tr> in place).

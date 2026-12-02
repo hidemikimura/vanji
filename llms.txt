@@ -5,8 +5,10 @@ This file is the whole API. If something is not listed here, it does not exist.
 
 ## Setup (build step is required)
 
+    npm install @hidemikimura/vanji     (and Vite: npm install -D vite)
+
     // vite.config.js
-    import vanji from 'vanji/vite';
+    import vanji from '@hidemikimura/vanji/vite';
     export default { plugins: [vanji()] };
 
 ## Mental model (3 facts)
@@ -23,7 +25,7 @@ This file is the whole API. If something is not listed here, it does not exist.
     html`<p>${total()}</p>`                        // reactive, also for signals read inside total()
     html`<p>${'static'} ${someVariable}</p>`       // set once (no call)
 
-## Public API (12 exports, all from 'vanji')
+## Public API (12 exports, all from '@hidemikimura/vanji')
 
     signal(v)              -> s          s() read · s.set(v) · s.update(fn) · s.peek() untracked read
     computed(fn)           -> c          c() read · c.peek()   (lazy, cached, read-only)

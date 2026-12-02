@@ -1,5 +1,5 @@
 // vanji DOM runtime. Everything here except `mount` is called by compiled templates
-// (imported from "vanji/internal"); `each` / `when` in a template hole compile to these.
+// (imported from "@hidemikimura/vanji/internal"); `each` / `when` in a template hole compile to these.
 import { signal, computed, bind, root, untrack, onCleanup, scope, runIn, dispose } from './signals.js';
 import { DEV } from './dev.js';
 

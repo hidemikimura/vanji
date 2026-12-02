@@ -1,5 +1,5 @@
 import { defineConfig } from 'vite';
-import vanji from 'vanji/vite';
+import vanji from '@hidemikimura/vanji/vite';
 import solid from 'vite-plugin-solid';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 
