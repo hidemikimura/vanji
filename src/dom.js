@@ -1,6 +1,7 @@
 // hayate DOM runtime. Everything here except `mount` is called by compiled templates
 // (imported from "hayate/internal"); `each` / `when` in a template hole compile to these.
 import { signal, computed, bind, root, untrack, onCleanup, scope, runIn, dispose } from './signals.js';
+import { DEV } from './dev.js';
 
 const isArray = Array.isArray;
 
@@ -267,7 +268,7 @@ export const each = (list, row, opts, flags = 0) => {
       const seen = new Set();
       for (i = 0; i < n; i++) {
         if (seen.has((k = key(items[i], i))))
-          throw new Error(`[hayate] each(): duplicate key "${String(k)}". Keys must be unique.`);
+          throw new Error(DEV ? `[hayate] each(): duplicate key "${String(k)}". Keys must be unique.` : 'hayate: duplicate key');
         seen.add(k);
       }
     }

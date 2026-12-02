@@ -9,6 +9,8 @@
 //   common "exactly one" case allocates nothing
 // - template bindings store their target on the node (h/a/b) instead of in a closure
 
+import { DEV } from './dev.js';
+
 const CLEAN = 0, CHECK = 1, DIRTY = 2;
 const isArray = Array.isArray;
 
@@ -144,7 +146,7 @@ const flush = () => {
   flushing = true;
   try {
     for (let i = 0; i < queue.length; i++) {
-      if (i > 1e5) throw new Error('[hayate] effect loop: an effect keeps writing to a signal that re-triggers it');
+      if (i > 1e5) throw new Error(DEV ? '[hayate] effect loop: an effect keeps writing to a signal that re-triggers it' : 'hayate: effect loop');
       run(queue[i]);
     }
   } finally {
@@ -153,8 +155,9 @@ const flush = () => {
   }
 };
 
+// dev only: explain a set/update/peek that lost its signal (production just uses `this`)
 const self = s => {
-  if (!s || s.set !== set)
+  if (DEV && (!s || s.set !== set))
     throw new Error('[hayate] set/update/peek was called detached from its signal. Write `v => s.set(v)` instead of passing `s.set`.');
   return s;
 };

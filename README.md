@@ -5,7 +5,7 @@
 - **AI が扱いやすい**: ルールは「シグナルを読む式（関数呼び出しを含む式）はリアクティブ」の 1 つだけ。公開 API は 12 個。誤りはコンパイル時に修正案つきで報告。全仕様は `llms.txt` 1 ファイル
 - **ビルド必須**: `html` テンプレートはビルド時に「テンプレート複製 + ノード直接参照 + バインディング」へ変換される。実行時のテンプレート解析なし
 - **リストはコンパイラが専用コードにする**: 行ごとのリアクティブなノードやクロージャを作らず、行ごとに前回値のメモだけを持つ（thane を参考にした方式）
-- **軽量**: ランタイムは gzip で数 KB（`npm run size` で計測）
+- **軽量**: ランタイムは本番ビルドで gzip 約 3.8KB（リスト付きの典型的なアプリで約 3.6KB、カウンター程度なら約 2.0KB）。開発時だけの長いエラーメッセージと検査は、本番ビルドで自動的に取り除かれる（`npm run size` で計測）
 - 対象外: Lit 互換、SSR / ハイドレーション、Custom Elements
 
 > 名前は仮です（npm の `hayate` は使用済み）。変更時は package.json の `name` と、プラグインの `moduleName` オプションを合わせてください。
@@ -34,6 +34,8 @@ mount(Counter, document.getElementById('app'));
 ```
 
 TypeScript は Vite が先に JS へ変換するので、そのまま `.ts` で書けます（`example/` 参照）。
+
+本番ビルド（Vite の `vite build`、Rollup では `NODE_ENV=production`）では、プラグインがランタイムの開発時だけのコード（長いエラーメッセージ、`s.set` の切り離しの検査）を取り除きます。明示したいときは `hayate({ dev: true })` / `hayate({ dev: false })` と書きます。
 
 ## たった 1 つのルール
 
@@ -123,7 +125,7 @@ const _tmpl$0 = _$template("<button>Count: <!>!</button>");
 ```sh
 npm install
 npm test        # シグナル / コンパイラ / jsdom 上の DOM 統合テスト
-npm run size    # ランタイムの min / gzip / brotli サイズ
+npm run size    # ランタイムの min / gzip / brotli サイズ（本番ビルドと開発ビルド）
 cd example && npm install && npm run dev
 cd bench && npm install && npx playwright install chromium && npm run build   # thane のビルド用に Bun も npm で入る
 node check.mjs        # 5 実装が同じ DOM 結果になるか
@@ -211,6 +213,7 @@ src/signals.js      リアクティブコア
 src/dom.js          DOM ランタイム（template / insert / 汎用 each / when / mount）
 src/list.js         リストの高速な経路（コンパイラが行テンプレートから作る仕様で動く）
 src/internal.js     コンパイル済みコードが使うヘルパー（非公開 API）
+src/dev.js          開発フラグ（本番ビルドではプラグインが false にする）
 compiler/           コンパイラ（index / template / list / ast）と Vite / Rollup プラグイン
 llms.txt            AI 向け全仕様
 docs/design-v2.md   v2 の設計（thane を参考にした作り直し）

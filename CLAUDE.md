@@ -32,6 +32,7 @@ src/signals.js      リアクティブコア（signal / computed / effect / 所�
 src/dom.js          DOM ランタイム（template / insert / place / reconcile / 汎用 each / when / mount）
 src/list.js         リストの高速な経路（list / text / rowScope）
 src/internal.js     コンパイル済みコードが import するヘルパー（非公開 API）
+src/dev.js          開発フラグ `DEV`（本番ビルドではプラグインが各ランタイムファイルの `DEV` を `false` に書き換える）
 src/index.js        公開 API（12 個。html / each / when はコンパイルで消える目印）
 src/index.d.ts      型定義
 compiler/index.js   入口（import の解決、lint、each / when の置き場所チェック、出力）
@@ -42,7 +43,7 @@ compiler/parse-html.js  テンプレート用の厳格な HTML パーサ
 compiler/vite.js    Vite / Rollup プラグイン
 llms.txt            AI 向けの全仕様（API を変えたら必ず更新）
 docs/design-v2.md   v2 の設計の記録
-test/               node:test + jsdom（59 件）
+test/               node:test + jsdom（61 件）
 example/            Vite + TypeScript のサンプル
 bench/              素の JS / lit-html / Solid / Svelte / thane との比較ベンチマークと調査スクリプト
 ```
@@ -52,7 +53,7 @@ bench/              素の JS / lit-html / Solid / Svelte / thane との比較�
 ```sh
 npm install
 npm test              # 全テスト。変更後は必ず通すこと
-npm run size          # ランタイムの min / gzip / brotli
+npm run size          # ランタイムの min / gzip / brotli（本番ビルドと開発ビルド）
 
 cd bench
 npm install
@@ -116,6 +117,7 @@ node memory.mjs       # メモリ（jsBlinkKB = JS ヒープ + Blink ヒープ�
 - `each()` / `when()` は穴の中に直接書いたものだけをコンパイルする。それ以外の場所の呼び出しは修正案つきのコンパイルエラー（`handled` で記録して最後に検査）。`each` の旧形式（`each(list, key, row)`）もエラーで案内する
 - lint 警告は 1 種類: `s.set` などを呼ばずに渡している
 - 入力は素の JavaScript。TypeScript は Vite が先に JS へ変換するので、プラグインは `enforce` を付けない
+- **開発ビルドと本番ビルド**（2026-12）: ランタイムの開発時だけのコードは `if (DEV)` / `DEV ? 長い : 短い` で書く（`import { DEV } from './dev.js'`）。プラグイン（`compiler/vite.js`）は本番ビルド（Vite: `config.isProduction`、Rollup: `NODE_ENV === 'production'`、`dev` オプションで上書き）のとき、`src/` の各ファイルの `DEV` を文字どおり `false` に置き換え、import を消す。import した定数のままだと esbuild は `if (!1) throw …` を消さないため。本番でも重複キーとエフェクトの無限ループの検査は残し、短いメッセージ（`hayate: duplicate key` など）を投げる。`scripts/size.js` は同じ置き換え（`withoutDev`）で本番サイズを測る
 
 ## ベンチマークの読み方と、これまでに学んだこと
 
@@ -148,13 +150,12 @@ node memory.mjs       # メモリ（jsBlinkKB = JS ヒープ + Blink ヒープ�
 
 v2 で、重い操作は素の JS・thane とほぼ同じになった（v1 は 1.1〜1.8 倍）。**10 行おきの更新は v1 より遅いまま（1.67〜1.88 → 1.89〜2.00 倍、thane 1.44〜1.62 倍）**。1 行削除は一度 3.67〜4.33 倍に悪化したが、`list.js` の先頭・末尾の比較で同一オブジェクトをループ内で判定し、関数呼び出しを減らして 2.75〜3.33 倍に戻した（thane 2.25〜3.00 倍）。ベンチマークの hayate の更新コードは thane と同じ書き方（`slice()` して 10 件おきに置き換え）にそろえた（効果はぶれの範囲）。
 メモリ（JS ヒープ + Blink ヒープの増分、10,000 行）: 素の JS 72,458KB / thane 72,559KB / hayate 72,709KB / Solid 81,625KB / Svelte 84,107KB / lit-html 89,406KB。JS ヒープは hayate 1,951KB（v1 は 6,840KB）、thane 1,788KB。10,000 行の hayate は 3 回のうち 1 回が約 +580KB ずれた（原因未特定）。
-ランタイムサイズ（gzip）: 全体 4,019B、典型的なアプリ（リストの高速な経路を含む）3,838B、カウンター 2,247B。v2 で全体は +178B（list.js が増え、selector・define・委譲が減った）。
+ランタイムサイズ（gzip、本番ビルド）: 全体 3,794B、典型的なアプリ（リストの高速な経路を含む）3,578B、カウンター 2,000B。開発ビルドは全体 4,100B（長いエラーメッセージと検査を含む）。
 
 ## 次の作業（上から順に）
 
 1. **10 行おきの更新を詰める**（素の JS の 1.89〜2.00 倍、thane 1.44〜1.62 倍）。プロファイル（`profile.mjs` ではなく操作を 200 回繰り返して測った内訳）では、テキストの書き換え（`text()`）が thane の行更新より少し重く、差分処理（`u`・`refresh`・`untrack`）も thane の `reconcile` より重い。推測で直さず、内訳を取り直してから
-2. ランタイムサイズの削減（エラーメッセージが長い。開発ビルドと本番ビルドの分離を検討）
-3. 改名と npm 公開の準備
+2. 改名と npm 公開の準備
 
 ## 作業ルール
 

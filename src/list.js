@@ -8,6 +8,7 @@
 //   it runs before the parent's own listeners and sees events that do not bubble
 import { render, scope, runIn, dispose, untrack, onCleanup, rerun } from './signals.js';
 import { place } from './dom.js';
+import { DEV } from './dev.js';
 
 const isArray = Array.isArray;
 
@@ -199,7 +200,7 @@ export const list = (parent, marker, items, spec) => {
     const seen = new Set();
     for (const item of items) {
       const key = keyOf(item);
-      if (seen.has(key)) throw new Error(`[hayate] each(): duplicate key "${String(key)}". Keys must be unique.`);
+      if (seen.has(key)) throw new Error(DEV ? `[hayate] each(): duplicate key "${String(key)}". Keys must be unique.` : 'hayate: duplicate key');
       seen.add(key);
     }
   };
