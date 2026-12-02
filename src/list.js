@@ -25,6 +25,17 @@ export const text = (el, v) => {
   }
 };
 
+/**
+ * text(), then the text node when the value is a string or number (else null). Rows keep it from
+ * their first update on and write later strings to it directly; it is not taken when the row is
+ * created, because a kept node costs a JS wrapper per row.
+ */
+export const textNode = (el, v) => {
+  text(el, v);
+  const t = typeof v;
+  return t === 'string' || t === 'number' ? el.firstChild : null;
+};
+
 const rerunAll = s => {
   const o = s.o;
   if (o === null) return;
@@ -48,13 +59,13 @@ const call = (h, node, e) => {
  * @param {Node | null} marker  rows go before it (null: the rows are the parent's only content)
  * @param {() => any[]} items
  * @param {{ t: () => Element, k?: string | ((item: any) => any), c: Function, u: Function,
- *           x?: Array<() => any> | null, e?: Record<string, Array<[Function, Function]>> | null, ix?: boolean }} spec
+ *           s?: Function | null, x?: Array<() => any> | null, e?: Record<string, Array<[Function, Function]>> | null, ix?: boolean }} spec
  */
 export const list = (parent, marker, items, spec) => {
   const make = spec.t, create = spec.c, patch = spec.u, ix = !!spec.ix, k = spec.k;
   const keyOf = k == null ? v => v : typeof k === 'function' ? k : v => v[k];
   const map = new Map(); // key -> row
-  let recs = [], prev = [], stamp = 0;
+  let recs = [], stamp = 0; // recs[i].v is the item the row shows (no copy of the previous array)
 
   const fresh = (item, i) => create(make(), item, i);
   const refresh = (r, item, i) => {
@@ -75,7 +86,6 @@ export const list = (parent, marker, items, spec) => {
     for (let i = 0; i < recs.length; i++) if (recs[i].s !== null) dispose(recs[i].s);
     map.clear();
     recs = [];
-    prev = [];
   };
 
   const update = items => {
@@ -93,28 +103,24 @@ export const list = (parent, marker, items, spec) => {
         parent.insertBefore(r.el, marker);
       }
       if (map.size !== n) duplicate(items);
-      prev = items.slice();
       return;
     }
     // 1. unchanged (same key) head and tail; replaced items are patched in place
     // (identity is checked inline: most items are unchanged, so the key is rarely needed)
     let ns = 0, os = 0, ne = n, oe = pn, a, b;
     while (ns < ne && os < oe) {
-      if ((a = items[ns]) !== (b = prev[os])) {
+      if ((a = items[ns]) !== (b = recs[os].v)) {
         if (keyOf(a) !== keyOf(b)) break;
         refresh(recs[os], a, ns);
       }
       ns++, os++;
     }
     while (ns < ne && os < oe) {
-      if ((a = items[ne - 1]) !== (b = prev[oe - 1]) && keyOf(a) !== keyOf(b)) break;
+      if ((a = items[ne - 1]) !== (b = recs[oe - 1].v) && keyOf(a) !== keyOf(b)) break;
       ne--, oe--;
       if (a !== b || (ix && ne !== oe)) refresh(recs[oe], a, ne);
     }
-    if (ns === ne && os === oe) {
-      prev = items.slice();
-      return;
-    }
+    if (ns === ne && os === oe) return;
     const mid = new Array(ne - ns);
     const after = oe < pn ? recs[oe].el : marker;
     if (os === oe) {
@@ -127,22 +133,22 @@ export const list = (parent, marker, items, spec) => {
     } else if (ns === ne) {
       // only removals
       for (i = os; i < oe; i++) {
-        map.delete(keyOf(prev[i]));
+        map.delete(keyOf(recs[i].v));
         drop(recs[i]);
       }
     } else {
       // 2. rows that swapped ends need no lookup
       let s = ns, e = ne, ps = os, pe = oe;
       while (s < e && ps < pe) {
-        if (same(items[s], prev[ps])) {
+        if (same(items[s], recs[ps].v)) {
           r = mid[s - ns] = recs[ps];
           if (r.v !== items[s] || (ix && s !== ps)) refresh(r, items[s], s);
           s++, ps++;
-        } else if (same(items[e - 1], prev[pe - 1])) {
+        } else if (same(items[e - 1], recs[pe - 1].v)) {
           r = mid[e - 1 - ns] = recs[pe - 1];
           if (r.v !== items[e - 1] || (ix && e - 1 !== pe - 1)) refresh(r, items[e - 1], e - 1);
           e--, pe--;
-        } else if (same(items[s], prev[pe - 1]) && same(items[e - 1], prev[ps])) {
+        } else if (same(items[s], recs[pe - 1].v) && same(items[e - 1], recs[ps].v)) {
           const a = recs[ps], b = recs[pe - 1], next = b.el.nextSibling;
           parent.insertBefore(b.el, a.el);
           parent.insertBefore(a.el, next);
@@ -178,7 +184,7 @@ export const list = (parent, marker, items, spec) => {
         } else {
           for (i = ps; i < pe; i++)
             if (recs[i].h !== stamp) {
-              map.delete(keyOf(prev[i]));
+              map.delete(keyOf(recs[i].v));
               drop(recs[i]);
             }
           let ref = e < ne ? mid[e - ns].el : after;
@@ -193,7 +199,6 @@ export const list = (parent, marker, items, spec) => {
     }
     recs = recs.slice(0, ns).concat(mid, recs.slice(oe));
     if (map.size !== n) duplicate(items);
-    prev = items.slice();
   };
 
   const duplicate = items => {
@@ -215,6 +220,9 @@ export const list = (parent, marker, items, spec) => {
   });
 
   // `sig() === row.key` holes: one subscription for the list, only the old and new rows are patched
+  // spec.s patches only the bindings that read a selection signal (they are left out of spec.u
+  // when the item cannot change them)
+  const select = spec.s || (r => patch(r, r.v, r.i));
   if (spec.x)
     for (const sig of spec.x) {
       let cur = untrack(sig);
@@ -223,8 +231,8 @@ export const list = (parent, marker, items, spec) => {
         if (v === cur) return;
         const a = map.get(cur), b = map.get(v);
         cur = v;
-        if (a !== undefined) untrack(() => patch(a, a.v, a.i));
-        if (b !== undefined) untrack(() => patch(b, b.v, b.i));
+        if (a !== undefined) untrack(select, a);
+        if (b !== undefined) untrack(select, b);
       });
     }
 

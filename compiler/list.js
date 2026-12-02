@@ -1,7 +1,7 @@
 // Fast lists: `${each(items, row => html`<one element>…`, { key })}` compiled into a row record
 // factory for src/list.js. Returns null when the row cannot be compiled this way; the generic each()
 // then handles it (same behaviour, a scope per row).
-import { hasFnOrTemplate, IDENT } from './ast.js';
+import { hasFnOrTemplate, walk, IDENT } from './ast.js';
 
 const prop = p => (IDENT.test(p) ? `.${p}` : `[${JSON.stringify(p)}]`);
 
@@ -56,7 +56,20 @@ export function emitList(call, parent, marker, api, err) {
   const params = `(${rowParam}${idxParam ? `, ${idxParam}` : ''})`;
   const bindRow = `const ${rowParam} = _$$v${idxParam ? `, ${idxParam} = _$$i` : ''};`;
 
-  const hoisted = [], fields = [], initial = [], patches = [], dyn = [], sigs = new Set(), events = {};
+  const hoisted = [], fields = [], initial = [], patches = [], selPatches = [], dyn = [], sigs = new Set(), events = {};
+  // do the branches of a selection (`sel() === row.key ? a : b`) mention the row or the index?
+  // (conservative: any identifier of that name; the test itself reads only the key)
+  const names = new Set([rowName, row.params[1] && row.params[1].name].filter(Boolean));
+  const readsRow = e => {
+    if (e.type !== 'ConditionalExpression') return false;
+    let found = false;
+    for (const branch of [e.consequent, e.alternate])
+      walk(branch, n => {
+        if (found) return false;
+        if (n.type === 'Identifier' && names.has(n.name)) found = true;
+      });
+    return found;
+  };
   let uid = 0;
   const fn = body => {
     const name = `_$$f${uid++}`;
@@ -89,13 +102,26 @@ export function emitList(call, parent, marker, api, err) {
     }
     // the value of this binding as an expression of the row, and how it behaves
     const holes = b.type === 'text' ? [b.index] : b.a.parts.filter(p => typeof p !== 'string').map(p => p.hole);
-    let mode = 'memo';
+    let mode = 'memo', selects = false, onlySelect = true;
     for (const i of holes) {
       const e = exprs[i];
       const s = selectorOf(e, rowName, keyProp, isHtmlTag, calls);
-      if (s) sigs.add(s);
-      else if (calls(e)) mode = 'dyn';
+      if (s) {
+        sigs.add(s);
+        selects = true;
+        if (readsRow(e)) onlySelect = false;
+      } else {
+        onlySelect = false;
+        if (calls(e)) mode = 'dyn';
+      }
     }
+    // where the patch goes: u (the item or index changed) and/or s (a selection signal changed).
+    // A binding made only of `sig() === row.key ? a : b` with branches that do not read the row
+    // cannot change with the item (same key), so it is left out of u.
+    const patchTo = code => {
+      if (selects) selPatches.push(code);
+      if (!(selects && onlySelect)) patches.push(code);
+    };
     let value;
     if (b.type === 'attr' && !(b.a.parts.length === 1 && typeof b.a.parts[0] !== 'string'))
       value = b.a.parts.map(p => (typeof p === 'string' ? JSON.stringify(p) : `${use('str')}(${source(exprs[p.hole])})`)).join(' + ');
@@ -120,14 +146,19 @@ export function emitList(call, parent, marker, api, err) {
     const p = `p${uid++}`;
     fields.push(`${p}: (${value})`);
     if (b.type === 'text' && b.marker === null) {
-      const at = keep(b.parent, b.path, b.safe);
+      // from its first update on, the row keeps the text node and writes new strings to it directly
+      const at = keep(b.parent, b.path, b.safe), x = `x${uid++}`;
+      fields.push(`${x}: null`);
       initial.push(`${use('text')}(${b.parent}, _$$r.${p});`);
-      patches.push(`if (_$$r.${p} !== (_$$t = (${value}))) { _$$r.${p} = _$$t; ${use('text')}(${at}, _$$t); }`);
+      patchTo(
+        `if (_$$r.${p} !== (_$$t = (${value}))) { _$$r.${p} = _$$t; ` +
+          `if (_$$r.${x} !== null && typeof _$$t === 'string') _$$r.${x}.data = _$$t; else _$$r.${x} = ${use('textNode')}(${at}, _$$t); }`
+      );
     } else if (b.type === 'text') {
       const n = `n${uid++}`, m = `m${uid++}`;
       fields.push(`${n}: undefined`, `${m}: ${b.marker}`);
       initial.push(`_$$r.${n} = ${use('place')}(${b.parent}, _$$r.${p}, undefined, ${b.marker});`);
-      patches.push(`if (_$$r.${p} !== (_$$t = (${value}))) { _$$r.${p} = _$$t; _$$r.${n} = ${use('place')}(_$$r.${m}.parentNode, _$$t, _$$r.${n}, _$$r.${m}); }`);
+      patchTo(`if (_$$r.${p} !== (_$$t = (${value}))) { _$$r.${p} = _$$t; _$$r.${n} = ${use('place')}(_$$r.${m}.parentNode, _$$t, _$$r.${n}, _$$r.${m}); }`);
     } else {
       const at = keep(b.el, b.path, b.safe), name = b.a.name;
       let now, later;
@@ -146,7 +177,7 @@ export function emitList(call, parent, marker, api, err) {
         later = `${use('setAttr')}(${at}, ${JSON.stringify(name)}, _$$t);`;
       }
       initial.push(now);
-      patches.push(`if (_$$r.${p} !== (_$$t = (${value}))) { _$$r.${p} = _$$t; ${later} }`);
+      patchTo(`if (_$$r.${p} !== (_$$t = (${value}))) { _$$r.${p} = _$$t; ${later} }`);
     }
   }
 
@@ -156,8 +187,9 @@ export function emitList(call, parent, marker, api, err) {
     `${initial.join(' ')} ${dyn.length ? `${use('rowScope')}(_$$r, () => { ${dyn.join(' ')} });` : ''} return _$$r; }`;
   const patch = patches.length ? `(_$$r, _$$v, _$$i) => { ${bindRow} let _$$t; ${patches.join(' ')} }` : '() => {}';
   const x = sigs.size ? `[${[...sigs].map(s => `() => ${s}()`).join(', ')}]` : 'null';
+  const sel = selPatches.length ? `(_$$r) => { const ${rowParam} = _$$r.v${idxParam ? `, ${idxParam} = _$$r.i` : ''}; let _$$t; ${selPatches.join(' ')} }` : 'null';
   const ev = Object.keys(events).length ? `{ ${Object.entries(events).map(([k, v]) => `${JSON.stringify(k)}: [${v.join(', ')}]`).join(', ')} }` : 'null';
-  const spec = `{ t: ${register(t)}, k: ${key}, c: ${create}, u: ${patch}, x: ${x}, e: ${ev}, ix: ${!!idxParam} }`;
+  const spec = `{ t: ${register(t)}, k: ${key}, c: ${create}, u: ${patch}, s: ${sel}, x: ${x}, e: ${ev}, ix: ${!!idxParam} }`;
   const specCode = hoisted.length ? `(() => { ${hoisted.join(' ')} return ${spec}; })()` : spec;
   return `${use('list')}(${parent}, ${marker || 'null'}, () => (${source(items)}), ${specCode});`;
 }

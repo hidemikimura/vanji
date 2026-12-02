@@ -344,3 +344,54 @@ test('review: when() with a component function builds it once', async () => {
   assert.equal(m.el.textContent, '0', 'the component body ran once, untracked');
   assert.equal(m.count(), 1);
 });
+
+test('fast list: a text hole keeps working when its value switches between strings, nodes and empty', async () => {
+  const m = await load(H + `
+    export const rows = signal([{ id: 1, v: 'a' }]);
+    export const ul = html\`<ul>\${each(rows(), r => html\`<li>\${r.v}</li>\`, { key: 'id' })}</ul>\`;`);
+  const li = m.ul.firstElementChild;
+  const set = v => m.rows.set([{ id: 1, v }]);
+  set('b');
+  assert.equal(li.innerHTML, 'b');
+  const b = document.createElement('b');
+  b.textContent = 'node';
+  set(b);
+  assert.equal(li.innerHTML, '<b>node</b>');
+  set('c');
+  assert.equal(li.innerHTML, 'c');
+  set('');
+  assert.equal(li.innerHTML, '');
+  set('d');
+  assert.equal(li.innerHTML, 'd');
+  set(7);
+  assert.equal(li.innerHTML, '7');
+  set(['x', 'y']);
+  assert.equal(li.innerHTML, 'xy');
+  set('e');
+  assert.equal(li.innerHTML, 'e');
+  assert.equal(li.childNodes.length, 1);
+  assert.equal(m.ul.firstElementChild, li, 'the row is kept');
+});
+
+test('fast list: a selection binding is not re-evaluated when an item is replaced, unless it reads the row', async () => {
+  const m = await load(H + `
+    export const rows = signal([{ id: 1, cls: 'x' }, { id: 2, cls: 'y' }]);
+    export const sel = signal(1);
+    export let reads = 0;
+    const s = () => (reads++, sel());
+    export const plain = html\`<ul>\${each(rows(), r => html\`<li class=\${s() === r.id ? 'on' : ''}>\${r.cls}</li>\`, { key: 'id' })}</ul>\`;
+    export const mixed = html\`<ul>\${each(rows(), r => html\`<li class=\${sel() === r.id ? r.cls : ''} ?hidden=\${sel() === r.id}></li>\`, { key: 'id' })}</ul>\`;`);
+  assert.equal(m.plain.children[0].className, 'on');
+  const before = m.reads;
+  m.rows.update(l => [{ ...l[0], cls: 'z' }, l[1]]);
+  assert.equal(m.plain.children[0].textContent, 'z');
+  assert.equal(m.reads, before, 'replacing an item does not read the selection again');
+  assert.equal(m.plain.children[0].className, 'on');
+  assert.equal(m.mixed.children[0].className, 'z', 'a branch that reads the row follows the item');
+  m.sel.set(2);
+  assert.equal(m.plain.children[0].className, '');
+  assert.equal(m.plain.children[1].className, 'on');
+  assert.equal(m.mixed.children[0].className, '');
+  assert.equal(m.mixed.children[1].className, 'y');
+  assert.deepEqual([...m.mixed.children].map(li => li.hidden), [false, true]);
+});
