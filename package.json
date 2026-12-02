@@ -2,7 +2,16 @@
   "name": "@hidemikimura/vanji",
   "version": "0.1.0",
   "description": "A tiny compile-time UI framework: html`` templates + signals, close to vanilla JS in speed and memory",
-  "keywords": ["ui", "framework", "signals", "reactive", "compiler", "vite", "html-template", "fine-grained"],
+  "keywords": [
+    "ui",
+    "framework",
+    "signals",
+    "reactive",
+    "compiler",
+    "vite",
+    "html-template",
+    "fine-grained"
+  ],
   "author": "hidemikimura",
   "license": "MIT",
   "type": "module",
@@ -30,6 +39,7 @@
   "files": [
     "src",
     "compiler",
+    "skills",
     "llms.txt",
     "README.md",
     "LICENSE"

@@ -206,3 +206,14 @@ test('plain addEventListener: native order, stopPropagation and currentTarget be
   el.querySelector('button').click();
   assert.deepEqual(m.log, ['inner:BUTTON']);
 });
+
+test('<select .value> applies after its options are created (options from each())', async () => {
+  const m = await load(H + `
+    export const cats = signal(['a', 'b', 'c']), cur = signal('b');
+    export const el = html\`<select .value=\${cur()}><option value="">all</option>\${each(cats(), c => html\`<option value=\${c}>\${c}</option>\`)}</select>\`;
+    export const fixed = html\`<select .value=\${'y'}>\${['x', 'y'].map(v => html\`<option>\${v}</option>\`)}</select>\`;`);
+  assert.equal(m.el.value, 'b');
+  m.cur.set('c');
+  assert.equal(m.el.value, 'c');
+  assert.equal(m.fixed.value, 'y');
+});

@@ -126,9 +126,12 @@ export function createTemplateCompiler(ctx) {
   function layout(t, root) {
     const decls = [], binds = [];
     let uid = 0;
+    // <select .value> / .selectedIndex only take effect once the options exist: bind them after the children
+    const late = (el, a) => el.tag.toLowerCase() === 'select' && (a.name === '.value' || a.name === '.selectedIndex');
     const visitEl = (el, v, path, safe) => {
-      for (const a of el.attrs) if (a.dynamic) binds.push({ type: 'attr', el: v, a, path, safe });
+      for (const a of el.attrs) if (a.dynamic && !late(el, a)) binds.push({ type: 'attr', el: v, a, path, safe });
       visitKids(el, v, path, safe);
+      for (const a of el.attrs) if (a.dynamic && late(el, a)) binds.push({ type: 'attr', el: v, a, path, safe });
     };
     const visitKids = (parent, v, path, safe) => {
       const kids = parent.children;

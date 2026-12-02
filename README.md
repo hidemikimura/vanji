@@ -42,6 +42,12 @@ TypeScript は Vite が先に JS へ変換するので、そのまま `.ts` で�
 
 AI に書かせるときは、パッケージに同梱の全仕様 `node_modules/@hidemikimura/vanji/llms.txt` を読ませてください。
 
+Claude Code 向けの skill も同梱しています（導入手順、ルール、リスト・フォーム・データ読み込み・外部ライブラリの書き方、よくある誤り、確認の手順）。プロジェクトにコピーすると、vanji のコードを書くときに自動で使われます。
+
+```sh
+mkdir -p .claude/skills && cp -R node_modules/@hidemikimura/vanji/skills/vanji .claude/skills/
+```
+
 本番ビルド（Vite の `vite build`、Rollup では `NODE_ENV=production`）では、プラグインがランタイムの開発時だけのコード（長いエラーメッセージ、`s.set` の切り離しの検査）を取り除きます。明示したいときは `vanji({ dev: true })` / `vanji({ dev: false })` と書きます。
 
 ## たった 1 つのルール

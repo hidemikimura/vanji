@@ -2,6 +2,7 @@
 
 vanji is a tiny UI framework: html`` templates + signals, compiled at build time.
 This file is the whole API. If something is not listed here, it does not exist.
+A Claude Code skill with worked examples ships next to it: skills/vanji (copy it to .claude/skills/).
 
 ## Setup (build step is required)
 

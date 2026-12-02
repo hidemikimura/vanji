@@ -42,8 +42,9 @@ compiler/ast.js     AST の共通処理（walk、hasCall など）
 compiler/parse-html.js  テンプレート用の厳格な HTML パーサ
 compiler/vite.js    Vite / Rollup プラグイン
 llms.txt            AI 向けの全仕様（API を変えたら必ず更新）
+skills/vanji/       利用者向けの Claude Code skill（SKILL.md と references/patterns.md。パッケージに同梱。API を変えたら llms.txt と一緒に更新）
 docs/design-v2.md   v2 の設計の記録
-test/               node:test + jsdom（61 件）
+test/               node:test + jsdom（62 件）
 example/            Vite + TypeScript のサンプル
 bench/              素の JS / lit-html / Solid / Svelte / thane との比較ベンチマークと調査スクリプト
 ```
@@ -112,6 +113,7 @@ node memory.mjs       # メモリ（jsBlinkKB = JS ヒープ + Blink ヒープ�
   - **生成コードのローカル変数は `_$$` で始める**（`_$$r` `_$$e0` `_$$el` `_$$v` `_$$i` `_$$t` `_$$f0`）。利用者の変数名と衝突させないため。ヘルパーの import は `_$名前`
   - **live 行（汎用 each）**: `genericEach` の `liveRow()` が、インラインの行関数（引数が素の名前で、本体で同じ名前を宣言・代入しない）の引数への参照を `reads`（識別子ノード → `_$$it()` / `_$$ix()`）に登録し、`source()` が置き換える。`hasCall` は `reads` の識別子も呼び出しとして数えるので、その穴はリアクティブになる。さらに、行の引数だけを読む穴（他の呼び出しなし）はテンプレートごとに 1 つのエフェクトにまとめ、前回値と比べて書き換える（`_$$g0` など。穴ごとのエフェクトにすると汎用の経路の行で作成 +55%・メモリ約 2 倍だったため）
   - 既知の制限: 行の中で関数を呼ばずに渡した穴（`${row.label}` で label がシグナル）は 1 回だけ読む（通常のテンプレートと汎用 `each` では互換のためリアクティブになる）
+- `<select>` の `.value` / `.selectedIndex` は、子（選択肢）を作ったあとに設定する（`layout()` の `late`）。選択肢を `each` で作ると、先に設定した値が効かないため（skill の検証で見つかった）
 - **ブラウザが HTML を自動補正する書き方はコンパイルエラーにする**（`<table>` 直下の `<tr>`、`<p>` 内のブロック要素、閉じ忘れなど）。静的 HTML はパーサの AST から再生成しており、補正が入るとノード参照のパスがずれるため
 - **テンプレート直下（ルート）の穴**（2026-12 に対応、相談のうえ案 A）: そのテンプレートは配列 `[ノード, 部品, …]` を返す。DocumentFragment は挿入されると空になり、直下の穴がそこへ挿入し続けられないため。部品は、関数を呼ぶ穴なら `memo(() => 式)`（中身をノード配列にそろえた computed。依存が変わったときだけ作り直す）、呼ばない穴なら `nodes(値)`（作成時に 1 回）、`each` / `when` は汎用版の関数。配列を描く側（親の穴・汎用 each・when・mount）の更新処理が毎回 `flat()` し直すので、ノードが取り残されない。直下に穴があるテンプレートは高速リストの行にならない（汎用 each になる）
 - `each()` / `when()` は穴の中に直接書いたものだけをコンパイルする。それ以外の場所の呼び出しは修正案つきのコンパイルエラー（`handled` で記録して最後に検査）。`each` の旧形式（`each(list, key, row)`）もエラーで案内する
