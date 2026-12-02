@@ -1,11 +1,15 @@
 import { html } from '@hidemikimura/vanji';
 import { t } from '../state.js';
 import { Bars } from '../parts/bars.js';
-import { IMPLS, OPS, MEMORY, SIZE, ratio } from '../bench-data.js';
+import { IMPLS, OPS, LIGHT, MEMORY, SIZE, ratio } from '../bench-data.js';
 
 const BENCH = 'https://github.com/hidemikimura/vanji/tree/main/bench';
 const ms = v => (v >= 10 ? v.toFixed(1) : v >= 1 ? v.toFixed(2) : v.toFixed(3));
 const mb = kb => `${(kb / 1024).toFixed(1)} MB`;
+const lightRatio = (op, id) => {
+  const r = op.us[id] / op.us.vanilla;
+  return r >= 10 ? r.toFixed(0) : r.toFixed(2);
+};
 
 export const Benchmarks = () => html`<article class="bench">
   <h1>${t({ en: 'Benchmarks', ja: 'ベンチマーク' })}</h1>
@@ -30,6 +34,23 @@ export const Benchmarks = () => html`<article class="bench">
       </table>
     </div>
     <div class="bars-grid">${OPS.map(op => Bars(op))}</div>
+  </section>
+
+  <section>
+    <h2>${t({ en: 'Light operations, repeated', ja: '軽い操作を繰り返した時間' })}</h2>
+    <p>${t({
+      en: 'The operations under 0.1 ms above span only a few 5 µs timer steps, so their ratios are coarse. Here each one runs 400 times in a page (the table is rebuilt every 20 runs; layout is not timed): microseconds per operation, median of 7 pages, and the time relative to vanilla JS in brackets.',
+      ja: '上の表の 0.1 ms 未満の操作は、タイマーの 5 µs 刻みで数刻みしかないので比が粗くなります。ここでは 1 ページで 400 回繰り返しました（20 回ごとに表を作り直し、レイアウトは測りません）。1 回あたりのマイクロ秒（7 ページの中央値）と、括弧内は素の JS との比です。',
+    })}</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th scope="col">${t({ en: 'Operation', ja: '操作' })}</th>${IMPLS.map(([, name]) => html`<th scope="col">${t(name)}</th>`)}</tr></thead>
+        <tbody>${LIGHT.map(op => html`<tr>
+          <th scope="row">${t(op)}</th>
+          ${IMPLS.map(([id]) => html`<td class=${id === 'vanji' ? 'us' : ''}>${op.us[id].toFixed(1)}<small>${id === 'vanilla' ? '' : ` (${lightRatio(op, id)}×)`}</small></td>`)}
+        </tr>`)}</tbody>
+      </table>
+    </div>
   </section>
 
   <section>
@@ -64,7 +85,7 @@ export const Benchmarks = () => html`<article class="bench">
       <li>${t({ en: 'Every sample uses a fresh page. Light operations are repeated 10 times inside the page and the median is taken; the timer resolution is 5 µs, so results under 0.1 ms are coarse.', ja: 'サンプルごとに新しいページを使います。軽い操作はページ内で 10 回繰り返した中央値です。タイマーの精度は 5 µs なので、0.1 ms 未満の結果は粗い値です。' })}</li>
       <li>${t({ en: 'Absolute times vary 10–28% between runs, but all implementations move together, so compare the ratios.', ja: '絶対値は実行ごとに 10〜28% ぶれますが、全実装が一緒に動くので、比で比べてください。' })}</li>
       <li>${t({ en: 'Each implementation follows its framework’s usual style: vanji and thane update plain row objects immutably, Solid keeps a signal per label; lit-html is the only one that adds a listener per row.', ja: '各実装はそれぞれの定石で書いています。vanji と thane は行のオブジェクトをイミュータブルに更新し、Solid はラベルごとにシグナルを持ちます。行ごとにリスナーを付けるのは lit-html だけです。' })}</li>
-      <li>${t({ en: 'vanji is still slower than vanilla JS when updating every 10th row (about 1.5×), swapping two rows (about 2.3×) and removing one row (about 3.5×); all three take well under 0.1 ms, where a 5 µs timer step is a large share.', ja: 'vanji は 10 行おきの更新（約 1.5 倍）、2 行入れ替え（約 2.3 倍）、1 行削除（約 3.5 倍）では、まだ素の JS より遅いです。どれも 0.1 ms を大きく下回る時間で、タイマーの 5 µs 刻みの影響が大きい値です。' })}</li>
+      <li>${t({ en: 'Repeated many times, vanji takes 1.2–1.7× the time of vanilla JS on the light operations (update every 10th row, select, swap, remove one row), close to thane; the difference is 1–13 µs per operation.', ja: '繰り返して測ると、軽い操作（10 行おきの更新、選択、入れ替え、1 行削除）で vanji は素の JS の 1.2〜1.7 倍で、thane とほぼ同じです。差は 1 回あたり 1〜13 µs です。' })}</li>
     </ul>
     <p>${t({ en: 'The benchmark code and the scripts are in the repository: ', ja: 'ベンチマークのコードとスクリプトはリポジトリにあります: ' })}<a href=${BENCH}>bench/</a></p>
   </section>

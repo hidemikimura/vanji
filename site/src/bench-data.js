@@ -10,15 +10,26 @@ export const IMPLS = [
 ];
 
 export const OPS = [
-  { id: 'create', en: 'Create 1,000 rows', ja: '1,000 行作成', ms: { vanilla: 1.59, vanji: 1.67, lit: 4.36, solid: 2.62, svelte: 3.28, thane: 1.63 } },
-  { id: 'replace', en: 'Replace 1,000 rows', ja: '1,000 行置換', ms: { vanilla: 2.93, vanji: 2.97, lit: 6.17, solid: 4.05, svelte: 5.26, thane: 3.04 } },
-  { id: 'update', en: 'Update every 10th row', ja: '10 行おきに更新', ms: { vanilla: 0.045, vanji: 0.065, lit: 0.18, solid: 0.14, svelte: 0.215, thane: 0.07 } },
-  { id: 'select', en: 'Select a row', ja: '行の選択', ms: { vanilla: 0.01, vanji: 0.02, lit: 0.155, solid: 0.05, svelte: 0.35, thane: 0.015 } },
-  { id: 'swap', en: 'Swap 2 rows', ja: '2 行入れ替え', ms: { vanilla: 0.02, vanji: 0.05, lit: 0.18, solid: 0.18, svelte: 0.255, thane: 0.04 } },
-  { id: 'remove', en: 'Remove a row', ja: '1 行削除', ms: { vanilla: 0.015, vanji: 0.05, lit: 0.17, solid: 0.08, svelte: 0.18, thane: 0.045 } },
-  { id: 'append', en: 'Append 1,000 rows', ja: '1,000 行追加', ms: { vanilla: 1.53, vanji: 1.56, lit: 4.37, solid: 2.72, svelte: 3.53, thane: 1.55 } },
-  { id: 'clear', en: 'Clear 1,000 rows', ja: '1,000 行クリア', ms: { vanilla: 1.45, vanji: 1.47, lit: 2.04, solid: 1.62, svelte: 1.79, thane: 1.49 } },
-  { id: 'create10k', en: 'Create 10,000 rows', ja: '10,000 行作成', ms: { vanilla: 15.2, vanji: 16.2, lit: 40.5, solid: 23.5, svelte: 30.6, thane: 17.1 } },
+  { id: 'create', en: 'Create 1,000 rows', ja: '1,000 行作成', ms: { vanilla: 1.59, vanji: 1.64, lit: 4.26, solid: 2.66, svelte: 3.26, thane: 1.63 } },
+  { id: 'replace', en: 'Replace 1,000 rows', ja: '1,000 行置換', ms: { vanilla: 2.94, vanji: 3.13, lit: 6.36, solid: 4.04, svelte: 4.67, thane: 3.01 } },
+  { id: 'update', en: 'Update every 10th row', ja: '10 行おきに更新', ms: { vanilla: 0.045, vanji: 0.06, lit: 0.18, solid: 0.13, svelte: 0.225, thane: 0.065 } },
+  { id: 'select', en: 'Select a row', ja: '行の選択', ms: { vanilla: 0.01, vanji: 0.02, lit: 0.14, solid: 0.045, svelte: 0.355, thane: 0.015 } },
+  { id: 'swap', en: 'Swap 2 rows', ja: '2 行入れ替え', ms: { vanilla: 0.02, vanji: 0.05, lit: 0.175, solid: 0.165, svelte: 0.255, thane: 0.045 } },
+  { id: 'remove', en: 'Remove a row', ja: '1 行削除', ms: { vanilla: 0.02, vanji: 0.055, lit: 0.165, solid: 0.085, svelte: 0.195, thane: 0.045 } },
+  { id: 'append', en: 'Append 1,000 rows', ja: '1,000 行追加', ms: { vanilla: 1.91, vanji: 1.99, lit: 4.36, solid: 2.72, svelte: 3.42, thane: 1.72 } },
+  { id: 'clear', en: 'Clear 1,000 rows', ja: '1,000 行クリア', ms: { vanilla: 1.48, vanji: 1.83, lit: 2.16, solid: 1.69, svelte: 2.12, thane: 1.6 } },
+  { id: 'create10k', en: 'Create 10,000 rows', ja: '10,000 行作成', ms: { vanilla: 15.1, vanji: 16.4, lit: 37, solid: 22.1, svelte: 29, thane: 15.9 } },
+];
+
+/**
+ * Light operations repeated 400 times in one page (bench/micro.mjs), µs per operation, median of 7 pages.
+ * The table above has only a few 5 µs timer steps for these, so read their ratios here.
+ */
+export const LIGHT = [
+  { id: 'update', en: 'Update every 10th row', ja: '10 行おきに更新', us: { vanilla: 54.9, vanji: 67.9, lit: 157.4, solid: 108.2, svelte: 130.0, thane: 62.6 } },
+  { id: 'select', en: 'Select a row', ja: '行の選択', us: { vanilla: 1.1, vanji: 1.9, lit: 78.6, solid: 8.1, svelte: 145.9, thane: 2.6 } },
+  { id: 'swap', en: 'Swap 2 rows', ja: '2 行入れ替え', us: { vanilla: 19.2, vanji: 25.0, lit: 101.6, solid: 106.0, svelte: 87.0, thane: 24.6 } },
+  { id: 'remove', en: 'Remove a row', ja: '1 行削除', us: { vanilla: 18.8, vanji: 31.3, lit: 122.2, solid: 58.4, svelte: 72.3, thane: 29.1 } },
 ];
 
 /** JS heap + Blink heap growth after rendering 10,000 rows (KB). */
