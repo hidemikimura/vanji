@@ -33,7 +33,7 @@ const make = (html, kind) => {
 };
 
 // The nodes of an array. `live`: leave functions (live parts) in the list instead of calling them.
-const flat = (arr, out, live) => {
+export const flat = (arr, out, live) => {
   for (let i = 0; i < arr.length; i++) {
     const v = live ? arr[i] : resolve(arr[i]);
     if (isArray(v)) flat(v, out, live);
@@ -194,6 +194,7 @@ export const each = (list, row, opts, flags = 0) => {
   // key -> row scope: v = item (live: a signal of it), a = DOM node(s), b = index (live: a signal), h = visit stamp
   const map = new Map();
   let prev = [], prevItems = [], prevNodes = [], stamp = 0, multi = 0;
+  let mid = null; // rows of an update that is not finished
   const live = flags & 2, withIndex = flags & 1 || row.length > 1; // (row.length misses defaults)
   const itemOf = live ? e => e.v.v : e => e.v;
   onCleanup(() => {
@@ -218,7 +219,8 @@ export const each = (list, row, opts, flags = 0) => {
     // with an index, tail rows keep their index only when the length is unchanged
     while (end > start && pend > start && (!withIndex || live || n === pn) && items[end - 1] === prevItems[pend - 1]) end--, pend--;
     const head = start, tail = n - end;
-    const mid = new Array(end - start), midNodes = new Array(end - start);
+    const midNodes = new Array(end - start);
+    mid = new Array(end - start);
     // 2. inside the changed window: rows that only swapped ends (a <-> b) need no lookup either
     let s = start, e2 = end, pe = pend;
     while (s < e2 && s < pe) {
@@ -260,6 +262,7 @@ export const each = (list, row, opts, flags = 0) => {
           e.v = item;
           e.b = i;
         }
+        mid[i - start] = e;
         const r = runIn(e, row, e.v, e.b);
         if (!single((e.a = r && r.nodeType === 11 ? [...r.childNodes] : r))) multi++;
         map.set(k, e);
@@ -293,9 +296,25 @@ export const each = (list, row, opts, flags = 0) => {
     prev = prev.slice(0, head).concat(mid, prev.slice(pend));
     prevNodes = from.slice(0, head).concat(midNodes, from.slice(pend));
     prevItems = items.slice();
+    mid = null;
     return done(prevNodes, from, head, tail);
   };
-  return () => untrack(diff, resolve(list) || []);
+  // a row that fails: dispose all rows, also those not in `prev` yet, and start from nothing at the next update
+  const show = items => {
+    try {
+      return diff(items);
+    } catch (e) {
+      for (const r of prev.concat(mid || [])) if (r) dispose(r);
+      map.clear();
+      prev = [];
+      prevItems = [];
+      prevNodes = [];
+      mid = null;
+      multi = 0;
+      throw e;
+    }
+  };
+  return () => untrack(show, resolve(list) || []);
 };
 
 /**

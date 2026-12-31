@@ -41,3 +41,15 @@ export const deferred = () => {
   const promise = new Promise((res, rej) => ((resolve = res), (reject = rej)));
   return { promise, resolve, reject };
 };
+
+/** Errors thrown on their own (setTimeout) while `fn` runs. */
+export const uncaught = async fn => {
+  const seen = [], listeners = process.listeners('uncaughtException');
+  process.removeAllListeners('uncaughtException');
+  process.on('uncaughtException', e => seen.push(e.message));
+  await fn();
+  await new Promise(r => setTimeout(r, 5));
+  process.removeAllListeners('uncaughtException');
+  listeners.forEach(l => process.on('uncaughtException', l));
+  return seen;
+};
