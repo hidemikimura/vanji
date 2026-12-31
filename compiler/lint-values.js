@@ -32,6 +32,16 @@ export function createValues({ bindingOf, parentOf }, moduleName) {
   const isAppApi = (n, name) => isApi(n, name, `${moduleName}/app`);
   const isHtmlTag = n => !!n && n.type === 'TaggedTemplateExpression' && isApi(n.tag, 'html');
 
+  /** `resource(…)`, or `cache.resource(…)` of a `const cache = resourceCache(…)`. */
+  const isResource = n => {
+    if (n.type !== 'CallExpression') return false;
+    const { callee } = n;
+    if (isAppApi(callee, 'resource')) return true;
+    if (callee.type !== 'MemberExpression' || callee.computed || callee.property.name !== 'resource' || callee.object.type !== 'Identifier') return false;
+    const b = bindingOf(callee.object);
+    return !!b && b.simple && !b.writes && !!b.init && b.init.type === 'CallExpression' && isAppApi(b.init.callee, 'resourceCache');
+  };
+
   /** `n` names a signal / computed declared in this module (and never reassigned). */
   const signalOf = n => {
     const b = n.type === 'Identifier' && bindingOf(n);
@@ -39,7 +49,7 @@ export function createValues({ bindingOf, parentOf }, moduleName) {
     if (!b.simple) {
       // const { data, status } = resource(…)
       const { node: p } = parentOf(b.id);
-      const known = isAppApi(b.init.callee, 'resource') && p.type === 'Property' && RESOURCE_SIGNAL.test(p.key.name);
+      const known = isResource(b.init) && p.type === 'Property' && RESOURCE_SIGNAL.test(p.key.name);
       return known ? { binding: b, kind: 'computed', value: null } : null;
     }
     for (const kind of ['signal', 'computed']) if (isApi(b.init.callee, kind)) return { binding: b, kind, value: b.init.arguments[0] };
@@ -49,7 +59,7 @@ export function createValues({ bindingOf, parentOf }, moduleName) {
   const resourceSignalOf = n => {
     if (n.type !== 'MemberExpression' || n.computed || n.object.type !== 'Identifier' || !RESOURCE_SIGNAL.test(n.property.name)) return null;
     const b = bindingOf(n.object);
-    const known = b && b.simple && !b.writes && b.init && b.init.type === 'CallExpression' && isAppApi(b.init.callee, 'resource');
+    const known = b && b.simple && !b.writes && b.init && isResource(b.init);
     return known ? { binding: b, kind: 'computed', value: null } : null;
   };
   /** `count()` of a known signal. */
@@ -196,5 +206,5 @@ export function createValues({ bindingOf, parentOf }, moduleName) {
     return null;
   };
 
-  return { isApi, isAppApi, isHtmlTag, signalOf, readOf, isPure, isPlainMethod, canChange, directReads, valueOf, mutationOf };
+  return { isApi, isAppApi, isResource, isHtmlTag, signalOf, readOf, isPure, isPlainMethod, canChange, directReads, valueOf, mutationOf };
 }

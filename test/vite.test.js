@@ -117,12 +117,15 @@ test('vite: lazy() makes a chunk of its own, and the production build of the adm
 test('vite: an app that does not use the helpers does not contain them, used ones come one by one', async t => {
   const size = async (name, code) => (await run(project(t, { 'main.ts': `import { mount, html, signal } from '@hidemikimura/vanji';\n${code}` }))).length;
   const app = 'const n = signal(0); mount(() => html`<p>${n()}</p>` as Node, document.body);';
-  const [none, unused, ctx, all] = [
+  const [none, unused, ctx, res, cache, all] = [
     await size('none', app),
-    await size('unused', `import { resource } from '@hidemikimura/vanji/app';\n${app}`),
+    await size('unused', `import { resource, resourceCache } from '@hidemikimura/vanji/app';\n${app}`),
     await size('ctx', `import { context, inject } from '@hidemikimura/vanji/app';\n${app} export const C = context('C'); export const f = () => inject(C);`),
+    await size('res', `import { resource } from '@hidemikimura/vanji/app';\n${app} export const r = resource;`),
+    await size('cache', `import { resourceCache } from '@hidemikimura/vanji/app';\n${app} export const r = resourceCache;`),
     await size('all', `import * as A from '@hidemikimura/vanji/app';\n${app} export const all = Object.values(A);`),
   ];
   assert.equal(unused, none);
   assert.ok(ctx - none < 600 && all - none > 1500, [none, ctx, all].join());
+  assert.ok(cache - res > 800, [res, cache].join()); // resource() alone does not bring the cache
 });

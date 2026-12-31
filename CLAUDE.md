@@ -35,7 +35,7 @@ src/internal.js     コンパイル済みコードが import するヘルパー�
 src/dev.js          開発フラグ `DEV`（本番ビルドではプラグインが各ランタイムファイルの `DEV` を `false` に書き換える）
 src/index.js        公開 API（12 個。html / each / when はコンパイルで消える目印）
 src/index.d.ts      型定義
-src/app.js          任意の補助機能の入口 `@hidemikimura/vanji/app`（resource.js / context.js / error-boundary.js / lazy.js、共通の parts.js、型は app.d.ts）
+src/app.js          任意の補助機能の入口 `@hidemikimura/vanji/app`（resource.js / resource-cache.js / context.js / error-boundary.js / lazy.js、共通の parts.js、型は app.d.ts）
 compiler/index.js   入口（import の解決、each / when の置き場所チェック、出力）
 compiler/lint.js    警告のルール（lint-values.js: 値とシグナルの追跡、scope.js: 名前の解決）
 compiler/diagnostics.js  エラー・警告の文字列の形
@@ -131,7 +131,11 @@ npm run build         # llms.txt・llms/・recipes/ を public/ にコピーし�
 - **context**: スコープノードの `a` にコンテキスト、`b` に値を置き、`inject` は `p` をさかのぼる。グローバルな状態はない。`provide` の子は関数（引数は先に評価されるため）。`own()` で観測者はそのまま、所有者だけを変えるので、関数の中の `Card(id())` は穴に直接書いたのと同じように追跡される
 - **errorBoundary**: 内容・代替表示・表示中のものの 3 つの computed。直下の穴（部品）は境界の中（`shown`）で読む。外の穴に読ませると、そのエラーが境界を素通りするため。返り値を配列 `[shown]` にするのは、関数のまま返すと穴ごと再実行されるため
 - **lazy** は resource の上に作っている。`failed` がなければエラーを投げ、境界に任せる
-- 見送ったもの: キャッシュ、自動リトライ、楽観的更新、イベント・Promise のエラーの自動捕捉（理由と代替は `llms/app.md`）
+- **resourceCache**（2026-12-31）: resource の内部用の第 4 引数 `lookup(key)` で「すでにある応答」を渡し、状態の遷移は resource に任せる。キャッシュが持つのは項目（キー・使用者・実行中の要求・応答）だけ。1 キャッシュ = 1 ローダーなので、キーの名前の衝突がない。`resource()` の既定動作は変えていない
+  - 要求を捨てるときは、先に `e.req = null` にしてから中止する。応答が届いたら `e.req === req` で確かめるので、無効化前の要求は反映されない
+  - キーの照合は項目の線形探索（件数は `maxEntries` 程度で、キーが変わったときだけ）
+  - 使われていない項目のタイマーは Node のプロセスを終わらせない。テストでは所有者を破棄する
+- 見送ったもの: キャッシュの永続化、ポーリング、自動リトライ、楽観的更新、イベント・Promise のエラーの自動捕捉（理由と代替は `llms/app.md`）
 
 ### compiler
 

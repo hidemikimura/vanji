@@ -289,3 +289,75 @@ test('widget: created after mount, synchronised both ways, destroyed', async () 
   unmount();
   assert.deepEqual(log, ['create x true', 'set y', 'destroy']);
 });
+
+const cached = async () => {
+  const { MembersApp } = await loadRecipe('shared-cache');
+  const list = fakeApi(), rename = fakeApi(), el = host();
+  const unmount = mount(() => MembersApp(['a', 'b'], { listMembers: list.fn, renameMember: rename.fn }), el);
+  const answer = async (i, names, total = 12) => {
+    list.calls[i].resolve({ total, members: names.map((name, id) => ({ id, name })) });
+    await tick();
+  };
+  const names = () => [...el.querySelectorAll('li input')].map(n => n.value);
+  const change = (node, value) => { node.value = value; node.dispatchEvent(new Event('change', { bubbles: true })); };
+  return { el, list, rename, unmount, answer, names, change, total: () => el.querySelector('.total').textContent, asked: () => list.calls.map(c => c.args.slice(0, 2).join('')) };
+};
+
+test('shared-cache: two components share a request, and a page seen before is there at once', async () => {
+  const { el, answer, names, total, asked, unmount } = await cached();
+  assert.deepEqual(asked(), ['a1']);
+  await answer(0, ['Ann', 'Bob']);
+  assert.deepEqual([total(), names()], ['12 members', ['Ann', 'Bob']]);
+  el.querySelector('.next').click();
+  assert.match(el.textContent, /Loading/);
+  await answer(1, ['Cid']);
+  el.querySelector('.previous').click();
+  assert.deepEqual([names(), asked()], [['Ann', 'Bob'], ['a1', 'a2']]);
+  unmount();
+});
+
+test('shared-cache: a save makes every page out of date; an answer from before it does not win', async () => {
+  const { el, list, rename, answer, names, change, asked, unmount } = await cached();
+  await answer(0, ['Ann']);
+  el.querySelector('.next').click();
+  await answer(1, ['Bob']);
+  change(el.querySelector('li input'), 'Bea');
+  assert.deepEqual(asked(), ['a1', 'a2']); // nothing before the server confirmed
+  rename.calls[0].resolve();
+  await tick();
+  assert.deepEqual(asked(), ['a1', 'a2', 'a1', 'a2']); // both on screen: page 1 for the total, page 2 for the list
+  change(el.querySelector('li input'), 'Bee');
+  rename.calls[1].resolve();
+  await tick();
+  assert.deepEqual(list.calls.slice(2, 4).map(c => c.abort.aborted), [true, true]);
+  await answer(5, ['Bee'].concat([]));
+  await answer(3, ['Bea']);
+  assert.ok(!names().includes('Bea'));
+  unmount();
+});
+
+test('shared-cache: a failed save keeps the answers and says so', async () => {
+  const { el, rename, answer, change, asked } = await cached();
+  await answer(0, ['Ann']);
+  change(el.querySelector('li input'), 'x');
+  rename.calls[0].reject(new Error('down'));
+  await tick();
+  assert.match(el.textContent, /Could not save/);
+  assert.deepEqual(asked(), ['a1']);
+});
+
+test('shared-cache: nothing of a tenant survives the switch, not even when switching back', async () => {
+  const { el, list, answer, names, total, change, asked, unmount } = await cached();
+  await answer(0, ['Ann of a']);
+  el.querySelector('.next').click(); // a2 is still running
+  change(el.querySelector('select'), 'b');
+  assert.deepEqual([names(), total(), list.calls[1].abort.aborted, asked().at(-1)], [[], '', true, 'b1']);
+  await answer(1, ['late, of a']);
+  assert.deepEqual(names(), []);
+  await answer(2, ['Bob of b'], 1);
+  assert.deepEqual([names(), total()], [['Bob of b'], '1 members']);
+  change(el.querySelector('select'), 'a');
+  assert.deepEqual([names(), asked().length], [[], 4]);
+  unmount();
+  assert.equal(list.calls[3].abort.aborted, true);
+});

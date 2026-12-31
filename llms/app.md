@@ -1,8 +1,8 @@
 # Application helpers: '@hidemikimura/vanji/app'
 
-    import { resource, context, provide, inject, errorBoundary, lazy } from '@hidemikimura/vanji/app';
+    import { resource, resourceCache, context, provide, inject, errorBoundary, lazy } from '@hidemikimura/vanji/app';
 
-Optional. What you do not import is not in the bundle. All four together in one screen: recipes/admin-app.ts.
+Optional. What you do not import is not in the bundle. Several together in one screen: recipes/admin-app.ts.
 None of them is access control: which tenant a user may see and what they may do is decided by the server on every
 request. A tenant id or permission in the browser only decides what is shown.
 
@@ -71,8 +71,8 @@ const Members = () => {
 };
 ```
 
-After saving, call `refetch()`. There is no cache, polling, retry, or optimistic update; two resources with the same
-key load twice (create one and pass it down, or provide it).
+After saving, call `refetch()`. There is no polling, retry, or optimistic update. resource() shares nothing: two of
+them with the same key load twice. Create one and pass it down, or use a resourceCache().
 
 ```ts bad=signal-snapshot
 const Names = () => {
@@ -92,6 +92,79 @@ const Names = () => {
 
 Create it at the top of a component. Created in a module it lives as long as the page. Created after an await or in
 an event handler it is never stopped.
+
+## resourceCache(load, { maxAge, keepUnused?, maxEntries? }): share answers
+
+Use it when several components need the same data, or when users come back to data they just saw (pages, tabs,
+details). One place that loads and one that shows needs only resource(). Complete example: recipes/shared-cache.ts.
+
+```ts
+import { html } from '@hidemikimura/vanji';
+import { resourceCache, context, provide, inject, type ResourceCache } from '@hidemikimura/vanji/app';
+
+type User = { id: number; name: string };
+type UserKey = { id: number };
+const getUser = async (tenant: string, id: number, abort: AbortSignal): Promise<User> =>
+  (await fetch(`/api/tenants/${tenant}/users/${id}`, { signal: abort })).json();
+const Users = context<ResourceCache<UserKey, User>>('Users');
+
+const TenantScreen = (tenant: string) => {                    // ${TenantScreen(tenantId())}: one cache per tenant
+  const users = resourceCache(({ id }: UserKey, abort) => getUser(tenant, id, abort), { maxAge: 60_000 });
+  return html`<section>${provide(Users, users, () => UserName(() => 1))}</section>`;
+};
+const UserName = (id: () => number) => {
+  const users = inject(Users);
+  const user = users.resource(() => ({ id: id() }));          // the result is the same as that of resource()
+  const saved = () => users.invalidate(key => key.id === id()); // after the server confirmed a save
+  return html`<p><b>${user.data()?.name}</b> <button @click=${saved}>Reload</button></p>`;
+};
+```
+
+Who does what: `cache.resource(key, options)` returns what resource() returns, with the same states, `enabled` and
+`keepData`. The cache decides whether a request is needed. One cache has one loader, so there are no names or key
+prefixes to keep apart: for another kind of data create another cache.
+
+**Equal keys**: strings, numbers and booleans by value, plain objects and arrays by content at every level
+(the order of the properties does not matter; `{ a: undefined }` is not `{}`). A Date, class instance or function
+is equal only to itself: a console warning in development says so, use `date.toISOString()`. Everything `load`
+depends on must be in the key, or fixed for the life of the cache (as `tenant` above).
+
+| What happens | Answer | Request |
+| --- | --- | --- |
+| nobody asked for the key yet | - (`loading`) | one, shared by everyone who asks while it runs |
+| the answer is younger than `maxAge` | there at once (`ready`) | none |
+| it is older, and somebody starts to use the key | the old one is shown (`refreshing`) | one, for everyone who shows the key |
+| time passes, nobody new asks | stays as it is | none: there is no polling |
+| `invalidate(match?)`; no match = all keys | what is on screen stays (`refreshing`), the rest is dropped | a running one is cancelled and its answer ignored; one new per key on screen |
+| `refetch()` of one resource | same, for its key | same |
+| a request fails | not kept; `error` for everyone who waited, their old data stays | none, until refetch() or the next component that asks |
+| a component is removed or its key changes | stays for the others | cancelled only when nobody waits for it any more; a cancelled one leaves nothing |
+| nobody shows the key any more | dropped after `keepUnused` (default 5 minutes; 0: at once) | - |
+| more than `maxEntries` keys (default 100) | the least recently used go. Keys on screen are never dropped | - |
+| `clear()` | all gone, also on screen (`loading`) | all cancelled; what is on screen loads again |
+| the component that created the cache is removed | all gone | all cancelled |
+
+- Create it in the component that owns the tenant and account, and give it down with provide(). In a module it lives
+  as long as the page and would show one user's data to the next: only for data that is the same for everybody. When
+  the user signs out without that component being removed, call `clear()`.
+- Invalidate after the save succeeded, in the same function that saves, so no caller can forget it. Match every key
+  the change can affect: lists and counts, not only the record.
+- All components get the same object. Do not change it; copy it into a form.
+- Only the `abort` argument may cancel the request: it is shared, and an onCleanup() in `load` would run when the
+  component that asked first is removed.
+- Memory only: nothing is written to storage, nothing survives a reload, other tabs do not know of it.
+
+```ts bad=signal-snapshot
+const Name = () => {
+  const names = resourceCache(async (id: number) => `Name ${id}`, { maxAge: 1000 });
+  const first = names.resource(() => 1);
+  const name = first.data();                              // read once: stays undefined
+  return html`<p>${name}</p>`;
+};
+```
+
+Test with it: two components and one call; a save while a request runs (the answer from before the save must not
+win); a tenant switch with a slow answer; an error, then a retry.
 
 ## context / provide / inject: values for a part of the tree
 

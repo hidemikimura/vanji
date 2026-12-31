@@ -128,8 +128,8 @@ export const Guide = () => html`<article class="guide">
   <section id="app">
     <h2>${t(SECTIONS[8][1])}</h2>
     <p>${t({
-      en: 'Optional, from @hidemikimura/vanji/app: load data for a key without races (resource), pass values down the tree (context, provide, inject), contain a failure (errorBoundary), and load code on demand (lazy). What you do not import is not in your bundle. Access control stays on the server.',
-      ja: '@hidemikimura/vanji/app から使う任意の機能です。応答の順序に左右されないデータ取得（resource）、配下への値の受け渡し（context・provide・inject）、失敗した範囲だけの代替表示（errorBoundary）、必要になってからのコード読み込み（lazy）があります。import しないものはバンドルに入りません。アクセス制御はサーバー側で行ってください。',
+      en: 'Optional, from @hidemikimura/vanji/app: load data for a key without races (resource), share and reuse it (resourceCache), pass values down the tree (context, provide, inject), contain a failure (errorBoundary), and load code on demand (lazy). What you do not import is not in your bundle. Access control stays on the server.',
+      ja: '@hidemikimura/vanji/app から使う任意の機能です。応答の順序に左右されないデータ取得（resource）、その共有と再利用（resourceCache）、配下への値の受け渡し（context・provide・inject）、失敗した範囲だけの代替表示（errorBoundary）、必要になってからのコード読み込み（lazy）があります。import しないものはバンドルに入りません。アクセス制御はサーバー側で行ってください。',
     })}</p>
     ${Code(app, 'app.js')}
     <p>${t({ en: 'Details and rules: ', ja: '詳しい仕様: ' })}<a href="llms/app.md">llms/app.md</a></p>

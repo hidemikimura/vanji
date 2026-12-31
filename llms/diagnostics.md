@@ -21,7 +21,7 @@ the last column says how to express that it was.
 | `computed-not-writable` | `total.set(…)` on a computed | certain | - |
 | `effect-derives-signal` | an effect that only writes a signal nothing else writes | likely | - |
 | `async-reactive-function` | an async function given to effect() / computed() | likely | - |
-| `cleanup-after-await` | onCleanup(), resource() or inject() after an await | certain | - |
+| `cleanup-after-await` | onCleanup(), resource(), resourceCache() or inject() after an await | certain | - |
 | `component-not-called` | `provide(C, value, Screen)`, `errorBoundary(Screen, …)` instead of `() => Screen()` | certain | - |
 | `created-in-function` | context() or lazy() called inside a component | likely | - |
 | `each-row-snapshot` | a row component that gets the item (or index) by value | likely | `Row(untrack(() => item))` when items are never replaced |
