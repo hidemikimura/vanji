@@ -5,7 +5,7 @@ import { DEV } from './dev.js';
 
 const EMPTY = { cell: null, run: 0, has: false, data: undefined, failed: false, error: undefined };
 
-const plain = v => {
+export const plain = v => {
   const p = v !== null && typeof v === 'object' ? Object.getPrototypeOf(v) : undefined;
   return p === Object.prototype || p === Array.prototype;
 };
@@ -31,7 +31,8 @@ const checkedLoad = load => {
   };
 };
 
-export const resource = (key, load, { enabled, keepData } = {}) => {
+/** `lookup(key)` is internal, for resourceCache(): an answer that is already there, { data, fresh }. */
+export const resource = (key, load, { enabled, keepData } = {}, lookup) => {
   if (typeof key !== 'function' || typeof load !== 'function')
     throw new Error(DEV ? '[vanji] resource(key, load): both must be functions, e.g. resource(() => userId(), (id, abort) => api.user(id, abort)).' : 'vanji: resource arguments');
   if (DEV) load = checkedLoad(load);
@@ -68,6 +69,10 @@ export const resource = (key, load, { enabled, keepData } = {}) => {
     const s = settled.peek(), busy = active && !answered(c, s);
     if (s.cell !== c && !untrack(() => usable(c, s, busy))) settled.set(EMPTY); // let go of the old data
     if (!busy) return;
+    const known = lookup && lookup(c.v);
+    // shown at once; run 0 = not the answer to this run, so an old one is `refreshing`
+    if (known) settled.set({ cell: c, run: known.fresh ? current : 0, has: true, data: known.data, failed: false, error: undefined });
+    if (known && known.fresh) return;
     const controller = new AbortController(), abort = controller.signal;
     // `aborted` also drops the late answer of a load() that ignores the signal
     const done = data => {

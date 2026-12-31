@@ -116,11 +116,12 @@ html`<ul>${each(todos(), t => html`
 
 ### アプリ向けの補助機能（任意）
 
-管理画面などで繰り返し必要になる処理は `@hidemikimura/vanji/app` にあります。import したものだけがバンドルに入ります（4 つすべてで gzip 約 1.5KB）。詳しい仕様は [llms/app.md](llms/app.md)、4 つを組み合わせた例は [recipes/admin-app.ts](recipes/admin-app.ts)。
+管理画面などで繰り返し必要になる処理は `@hidemikimura/vanji/app` にあります。import したものだけがバンドルに入ります（全部で gzip 約 2.4KB、`resource` だけなら約 0.7KB）。詳しい仕様は [llms/app.md](llms/app.md)、組み合わせた例は [recipes/admin-app.ts](recipes/admin-app.ts)、共有と無効化の例は [recipes/shared-cache.ts](recipes/shared-cache.ts)。
 
 | 関数 | 説明 |
 | --- | --- |
 | `resource(key, load, { enabled, keepData })` | キーが変わるたびにデータを取得。`data()` / `status()` / `error()` / `refetch()`。キーが変わると古いデータは同時に消え、遅れて届いた応答は反映しない |
+| `resourceCache(load, { maxAge, keepUnused, maxEntries })` | 複数のコンポーネントで応答を共有する任意のキャッシュ。同じキーの要求は 1 回、保存後は `invalidate()`。作ったコンポーネントが消えると中身もすべて消える（永続化はしない） |
 | `context(name)` / `provide(C, value, () => Child())` / `inject(C)` | コンポーネントの配下へ値を渡す |
 | `errorBoundary(() => Child(), { fallback, onError })` | 失敗した範囲だけを代替表示に切り替え、`reset()` で作り直す。イベントハンドラと Promise のエラーは対象外 |
 | `lazy(() => import('./x').then(m => m.X), { loading, failed })` | 表示するときにコードを読み込むコンポーネント |
@@ -255,7 +256,7 @@ src/signals.js      リアクティブコア
 src/dom.js          DOM ランタイム（template / insert / 汎用 each / when / mount）
 src/list.js         リストの高速な経路（コンパイラが行テンプレートから作る仕様で動く）
 src/internal.js     コンパイル済みコードが使うヘルパー（非公開 API）
-src/app.js          アプリ向けの補助機能（resource / context / error-boundary / lazy）
+src/app.js          アプリ向けの補助機能（resource / resource-cache / context / error-boundary / lazy）
 src/dev.js          開発フラグ（本番ビルドではプラグインが false にする）
 compiler/           コンパイラ（index / template / list / ast）、警告（lint）と Vite / Rollup プラグイン
 llms.txt            AI 向け仕様の入口（llms/ に詳細）

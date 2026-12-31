@@ -37,6 +37,37 @@ export function resource<K, T>(
   options?: ResourceOptions<K>
 ): Resource<T>;
 
+export interface ResourceCacheOptions {
+  /** How long an answer is used without asking again, in ms. Older: shown as `refreshing` while it loads again. 0: only share running requests. */
+  maxAge: number;
+  /** How long an answer nobody shows any more is kept, in ms. Default 5 minutes. 0: not at all. */
+  keepUnused?: number;
+  /** At most this many keys are kept (default 100); the least recently used go first. Keys on screen always stay. */
+  maxEntries?: number;
+}
+
+export interface ResourceCache<K, T> {
+  /** Like resource(key, load), with the loader and the answers of this cache. Call it while a component is created. */
+  resource(key: () => K | null | undefined, options?: ResourceOptions<K>): Resource<T>;
+  /**
+   * After a save: the answers for the matching keys (default: all) are out of date. Running requests for them are
+   * cancelled, what is on screen loads again (once per key), the rest is dropped.
+   */
+  invalidate(match?: (key: K) => boolean): void;
+  /** Drop everything, also what is on screen (it goes back to `loading`). For signing out or another account. */
+  clear(): void;
+}
+
+/**
+ * Share the answers of one loader between components: one request per key, reused for `maxAge`. Keys are equal when
+ * their content is (plain objects and arrays at every level). Create it in the component that owns the tenant or
+ * account, and provide() it: when that component is removed, requests are cancelled and all answers are dropped.
+ */
+export function resourceCache<K, T>(
+  load: (key: K, abort: AbortSignal) => Promise<T> | T,
+  options: ResourceCacheOptions
+): ResourceCache<K, T>;
+
 declare const type: unique symbol;
 /** Identifies a value that provide() gives and inject() takes. Create it once, in a module. */
 export interface Context<T> {

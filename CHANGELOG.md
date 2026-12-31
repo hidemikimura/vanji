@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0 (2026-12-31)
+
+No change to what is there. New in the optional entry point `@hidemikimura/vanji/app`:
+
+- `resourceCache(load, { maxAge, keepUnused, maxEntries })`: components that ask for the same key share one request and its answer. `invalidate()` after a save drops answers and running requests from before it. The cache ends with the component that created it (one per tenant or account); nothing is stored outside of memory. `resource()` itself still shares nothing. See `llms/app.md`, `recipes/shared-cache.ts`.
+- The warnings for `resource()` also cover the resources of a cache, and `cleanup-after-await` covers `resourceCache()`.
+- Cost: nothing for apps that do not import `@hidemikimura/vanji/app` (the runtime is byte for byte the same). `resource()` grows by 29 bytes gzipped, `resourceCache()` adds 910 bytes where it is used.
+
 ## 0.2.2 (2026-12-31)
 
 No change to the public API.

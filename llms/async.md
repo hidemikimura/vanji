@@ -6,7 +6,8 @@ recipes/search.ts and recipes/admin-app.ts (load), recipes/save-form.ts (save), 
 ## Loading data
 
 Use `resource()` from '@hidemikimura/vanji/app': it loads for a key, cancels, ignores late answers, and has the
-states. See app.md, and recipes/search.ts for a complete example.
+states. See app.md, and recipes/search.ts for a complete example. Several components that need the same data, or data
+to come back to: `resourceCache()`, recipes/shared-cache.ts.
 
 By hand (a stream, a socket, an API that is not "one answer per key"): an effect that reads the parameters
 synchronously, starts an async function, and returns the abort:
@@ -47,7 +48,9 @@ effect(async () => { data.set(await fetch(`/api/${id()}`).then(r => r.json())); 
 In the submit handler: return if a save is running (a disabled button alone does not stop a second submit event),
 set the status, await, check `aborted`, set the result. Keep what the user typed in its own signals and do not
 write them when saving fails. Aborting a save does not undo it: the server may have finished it. If a write must
-not happen twice, the server has to guarantee that.
+not happen twice, the server has to guarantee that. After it succeeded, `refetch()` the resource or `invalidate()`
+the cache: a request that was already running may have read the state before the save, both drop its answer.
+If you cannot know whether it succeeded (the connection broke, it was aborted), `invalidate()` too.
 
 ## Resetting a screen (tenant, account, record)
 

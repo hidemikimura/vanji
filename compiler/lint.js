@@ -17,6 +17,7 @@ const EVENT_OR_REF = /\s(@[^\s=]+|ref)\s*=\s*$/;
 const AFTER_AWAIT = {
   onCleanup: ['does nothing', 'Call onCleanup() before the first await (create the AbortController there and abort it in the cleanup).'],
   resource: ['is never stopped', 'Create the resource at the top of the component; make its key null until it can load.'],
+  resourceCache: ['is never dropped', 'Create the cache at the top of the component that owns the tenant or account.'],
   inject: ['throws', 'Call inject() at the top of the component and use the result after the await.'],
 };
 
@@ -45,7 +46,7 @@ export function lint(ast, { moduleName, recreated = new Map() }) {
   const scopes = resolveScopes(ast);
   const { bindingOf, parentOf, bindings } = scopes;
   const values = createValues(scopes, moduleName);
-  const { isApi, isAppApi, isHtmlTag, signalOf, readOf, directReads, valueOf } = values;
+  const { isApi, isAppApi, isResource, isHtmlTag, signalOf, readOf, directReads, valueOf } = values;
   const found = [];
   const report = (code, node, message, hint) =>
     found.push({ code, message, hint, line: node.loc.start.line, column: node.loc.start.column });
@@ -272,6 +273,8 @@ export function lint(ast, { moduleName, recreated = new Map() }) {
   const checkAfterAwait = (call, name) => {
     const fn = enclosingFn(call);
     if (!fn || !fn.async) return;
+    // start-up code (`const main = async () => { …; mount(…) }`) may create a cache for the whole page
+    if (name === 'resourceCache' && !hasTemplate(fn) && !COMPONENT.test(nameOf(fn)?.name ?? '')) return;
     // an await that certainly ran before the call: not one in a branch or loop the call is not in
     const contains = n => n.start <= call.start && n.end >= call.end;
     let after = false;
@@ -373,7 +376,8 @@ export function lint(ast, { moduleName, recreated = new Map() }) {
       if (isApi(n.callee, 'effect')) checkReactiveFn(n, 'effect');
       else if (isApi(n.callee, 'computed')) checkReactiveFn(n, 'computed');
       else if (isApi(n.callee, 'onCleanup')) checkAfterAwait(n, 'onCleanup');
-      else if (isAppApi(n.callee, 'resource')) checkAfterAwait(n, 'resource');
+      else if (isResource(n)) checkAfterAwait(n, 'resource');
+      else if (isAppApi(n.callee, 'resourceCache')) checkAfterAwait(n, 'resourceCache');
       else if (isAppApi(n.callee, 'inject')) checkAfterAwait(n, 'inject');
       else if (isAppApi(n.callee, 'provide')) checkChildren(n, 'provide');
       else if (isAppApi(n.callee, 'errorBoundary')) checkChildren(n, 'errorBoundary');

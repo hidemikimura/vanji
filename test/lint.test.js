@@ -6,7 +6,7 @@ import { compile } from '../compiler/index.js';
 import { lintModule } from '../compiler/lint.js';
 
 const IMPORT = "import { html, signal, computed, effect, untrack, each, when, mount, onMount, onCleanup } from '@hidemikimura/vanji';\n";
-const APP = "import { resource, context, provide, inject, errorBoundary, lazy } from '@hidemikimura/vanji/app';\n";
+const APP = "import { resource, resourceCache, context, provide, inject, errorBoundary, lazy } from '@hidemikimura/vanji/app';\n";
 const STATE = 'const n = signal(0), open = signal(false), list = signal([{ id: 1, t: "a" }]), total = computed(() => n() + 1);\n';
 const warnings = body => compile(`${IMPORT}${APP}${STATE}${body}\nhtml\`<i></i>\`;`).warnings;
 const codes = body => warnings(body).map(w => w.code);
@@ -189,6 +189,17 @@ cases('resource: correct use is left alone', [], [
   'const A = () => { const s = resource(n, load); const x = s.data.peek(); return html`<p>${x}</p>`; };',
 ]);
 cases('resource / inject after an await', ['cleanup-after-await'], ['const A = async () => { await 1; const r = resource(() => 1, load); };', 'const A = async () => { await 1; inject(C); };']);
+const CACHE = 'const users = resourceCache(load, { maxAge: 1 }); ';
+cases('a resource of a cache is checked like resource()', ['signal-snapshot'], [
+  `const A = () => { ${CACHE} const r = users.resource(() => 1); const x = r.data(); return html\`<p>\${x}</p>\`; };`,
+  `const A = () => { ${CACHE} const { data } = users.resource(() => 1); const x = data(); return html\`<p>\${x}</p>\`; };`,
+]);
+cases('resourceCache after an await', ['cleanup-after-await'], [`const A = async () => { await 1; ${CACHE} };`, `${CACHE} const A = async () => { await 1; const r = users.resource(() => 1); };`]);
+cases('resourceCache: left alone', [], [
+  `const main = async () => { const cfg = await fetch('/c'); ${CACHE} mount(() => A(users, cfg), document.body); };`,
+  `const A = () => { ${CACHE} const { data } = users.resource(() => 1); const save = async () => { await 1; users.invalidate(k => k === 1); }; return html\`<p @click=\${save}>\${data()}</p>\`; };`,
+  'const A = ({ users }) => { const r = users.resource(() => 1); const x = r.data(); return html`<p>${x}</p>`; };',
+]);
 cases('component-not-called', ['component-not-called'], ['html`<p>${provide(C, 1, Screen)}</p>`;', 'html`<p>${errorBoundary(Screen, { fallback })}</p>`;']);
 cases('component-not-called: left alone', [], ['html`<p>${provide(C, 1, () => Screen())}</p>`;', 'const P = children => html`<p>${provide(C, 1, children)}</p>`;']);
 cases('created-in-function', ['created-in-function'], ['const A = () => { const C = context("C"); return html`<p></p>`; };', 'const A = () => { const B = lazy(() => import("./b")); return html`<p>${B()}</p>`; };']);
