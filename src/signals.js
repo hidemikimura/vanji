@@ -12,6 +12,7 @@
 import { DEV } from './dev.js';
 
 const CLEAN = 0, CHECK = 1, DIRTY = 2;
+const LOOP_LIMIT = 1e5; // effects run by one flush before it is taken for a loop
 const isArray = Array.isArray;
 
 let observer = null; // computation currently collecting dependencies
@@ -177,22 +178,44 @@ const run = n => {
   }
 };
 
+// Take an effect of a loop out of the queue without running it. Its computeds are brought up to date,
+// because only a clean source reports the next change: the effect runs again on the next write.
+const skip = n => {
+  const src = n.src;
+  if (isArray(src)) {
+    for (let i = 0; i < src.length; i++) if (src[i].f) refresh(src[i]);
+  } else if (src !== null && src.f) refresh(src);
+  n.s = CLEAN;
+};
+
+// After LOOP_LIMIT effects the loop is reported and wound down: an effect that queued others since then
+// is not run again, so the loop ends while all other effects still run and show the final values.
 const flush = () => {
   if (flushing) return;
   flushing = true;
-  let errors = null;
+  let errors = null, limit = LOOP_LIMIT, writers = null, stop = false;
   try {
     for (let i = 0; i < queue.length; i++) {
-      if (i > 1e5) {
-        (errors ||= []).push(new Error(DEV ? '[vanji] effect loop: an effect keeps writing to a signal that re-triggers it' : 'vanji: effect loop'));
-        break;
+      const n = queue[i];
+      if (i === limit) {
+        if (writers === null) {
+          (errors ||= []).push(new Error(DEV ? '[vanji] effect loop: effects keep writing to signals that re-trigger each other' : 'vanji: effect loop'));
+          writers = new Set();
+          limit = queue.length + LOOP_LIMIT;
+        } else stop = true; // every round creates new effects
       }
+      if (writers !== null && (stop || writers.has(n))) {
+        skip(n);
+        continue;
+      }
+      const queued = queue.length;
       // an effect that fails does not keep the others from running; its error is thrown at the end
       try {
-        run(queue[i]);
+        run(n);
       } catch (e) {
         if ((catcher === null || !catcher(e, running)) && !(errors ||= []).includes(e)) errors.push(e);
       }
+      if (writers !== null && queue.length > queued) writers.add(n);
     }
   } finally {
     queue = [];

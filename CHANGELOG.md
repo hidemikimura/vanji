@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+No change to the public API.
+
+- **Fix:** after an effect loop was reported, effects that were still waiting stayed dead: they never ran again, also for later writes. Now the loop is stopped, all other effects still run and show the final values, and the effects of the loop work again on the next write (the loop is reported again if its cause is still there). Cost: 77 bytes more runtime (4,259 bytes gzipped). Speed is unchanged within measurement noise.
+
 ## 0.2.0 (2026-12-31)
 
 The 12 functions of the public API are unchanged. New, optional entry point `@hidemikimura/vanji/app`:

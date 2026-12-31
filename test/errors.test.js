@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { signal, computed, effect, root, onCleanup, batch } from '../src/index.js';
+import { runIn, scope } from '../src/signals.js';
 import { host, load, uncaught } from './helper.js';
 
 const boom = () => {
@@ -113,4 +114,89 @@ test('one error read by several effects is reported once; errors before an effec
   effect(() => { if (b()) a.set(a.peek() + 1); });
   const rest = await uncaught(() => assert.throws(() => a.set(1), /boom/));
   assert.ok(rest.some(m => /effect loop/.test(m)));
+});
+
+// ---- effect loops: the loop is stopped, everything else goes on ----
+
+const loops = {
+  'two effects': (a, on) => {
+    const b = signal(0);
+    effect(() => { if (on()) b.set(a() + 1); });
+    effect(() => { a.set(b()); });
+  },
+  'through computeds': (a, on) => {
+    const b = signal(0), next = computed(() => a() + 1), same = computed(() => b());
+    effect(() => { if (on()) b.set(next()); });
+    effect(() => { a.set(same()); });
+  },
+  'a parent and its child': (a, on) => {
+    const b = signal(0);
+    effect(() => {
+      b();
+      effect(() => { if (on()) b.set(a() + 1); });
+    });
+    effect(() => { a.set(b()); });
+  },
+};
+for (const [name, loop] of Object.entries(loops))
+  for (const first of [true, false])
+    test(`effect loop (${name}, ${first ? 'before' : 'after'} the others): other effects run, now and later`, () => {
+      const a = signal(0), on = signal(false), log = [], shown = [], chained = signal(0), end = [];
+      const others = () => {
+        const twice = computed(() => a() * 2);
+        effect(() => { log.push(on()); });
+        effect(() => { shown.push(twice()); }); // reads what the loop writes
+        effect(() => { chained.set(on() ? 1 : 0); }); // writes, but is no loop
+        effect(() => { end.push(chained()); });
+      };
+      if (first) loop(a, on);
+      others();
+      if (!first) loop(a, on);
+      assert.throws(() => on.set(true), /effect loop/);
+      assert.deepEqual(log, [false, true]);
+      assert.deepEqual(end, [0, 1]);
+      assert.equal(shown.at(-1), a() * 2);
+      on.set(false);
+      assert.deepEqual(log, [false, true, false]);
+      assert.deepEqual(end, [0, 1, 0]);
+      a.set(-5);
+      assert.equal(shown.at(-1), a() * 2);
+      assert.throws(() => on.set(true), /effect loop/); // the loop itself is not dead either: reported again
+      assert.equal(log.at(-1), true);
+    });
+
+test('effect loop: the effects of the loop work normally once its cause is gone', () => {
+  const a = signal(0), b = signal(0), max = signal(Infinity);
+  effect(() => { if (a() > 0 && a() < max()) b.set(a() + 1); });
+  effect(() => { a.set(b()); });
+  assert.throws(() => a.set(1), /effect loop/);
+  max.set(0);
+  a.set(1);
+  max.set(5);
+  assert.equal(a(), 5);
+});
+
+test('effect loop in which every round creates new effects ends too', () => {
+  const on = signal(false), log = [], owner = scope(); // one owner for all, as in a list
+  let made = 0;
+  const grow = () => {
+    const s = signal(0);
+    made++;
+    effect(() => { if (s() && on()) runIn(owner, grow); });
+    effect(() => { s.set(1); });
+  };
+  effect(() => { if (on()) runIn(owner, grow); });
+  effect(() => { log.push(on()); });
+  assert.throws(() => on.set(true), /effect loop/);
+  assert.ok(made > 1e5, String(made));
+  assert.deepEqual(log, [false, true]);
+});
+
+test('more waiting effects than the loop limit: every one runs', () => {
+  const s = signal(0);
+  let ran = 0;
+  for (let i = 0; i < 100_010; i++) effect(() => { s(); ran++; });
+  ran = 0;
+  try { s.set(1); } catch (e) { assert.match(e.message, /effect loop/); }
+  assert.equal(ran, 100_010);
 });
