@@ -170,7 +170,7 @@ export function createTemplateCompiler(ctx) {
     return tmpl.name;
   }
 
-  const api = { source, parseTemplate, layout, register, use, isHtmlTag, isEach, isWhen, handled, reads, calls, recreated };
+  const api = { source, parseTemplate, layout, register, use, isHtmlTag, isEach, isWhen, handled, reads, calls, recreated, liveDepth: 0 };
 
   function genTemplateUncached(tpl) {
     const t = parseTemplate(tpl);
@@ -334,15 +334,20 @@ function genericEach(e, api, err) {
   const inline = row.type === 'ArrowFunctionExpression' || row.type === 'FunctionExpression';
   // flags: 1 = an index parameter (row.length misses defaults and rest), 2 = live row (see liveRow)
   const ix = inline && (row.params.length > 1 || row.params.some(p => p.type === 'RestElement'));
-  const live = inline && liveRow(row, api.reads);
+  // a live row inside live rows gets getters of its own (`_$$it1`), so that it can still read those around it
+  const level = api.liveDepth || '';
+  const getters = [`_$$it${level}`, `_$$ix${level}`];
+  const live = inline && liveRow(row, api.reads, getters);
   const flags = (ix ? 1 : 0) | (live ? 2 : 0);
   if (!live) api.recreated.set(e, !!ix); // compiler/lint.js decides whether that deserves a warning
-  let rowSrc = source(row);
+  let rowSrc;
   if (live) {
-    const names = ['_$$it', '_$$ix'].slice(0, row.params.length);
+    const params = getters.slice(0, row.params.length).join(', ');
+    api.liveDepth++;
     const body = row.body.type === 'BlockStatement' ? source(row.body) : `(${source(row.body)})`;
-    rowSrc = row.type === 'ArrowFunctionExpression' ? `(${names.join(', ')}) => ${body}` : `function (${names.join(', ')}) ${body}`;
-  }
+    api.liveDepth--;
+    rowSrc = row.type === 'ArrowFunctionExpression' ? `(${params}) => ${body}` : `function (${params}) ${body}`;
+  } else rowSrc = source(row);
   return `${use('each')}(() => (${source(items)}), ${rowSrc}${opts || flags ? `, ${opts ? source(opts) : 'undefined'}` : ''}${flags ? `, ${flags}` : ''})`;
 }
 
@@ -351,9 +356,9 @@ function genericEach(e, api, err) {
  * getters (`r.n` -> `_$$it().n`), so holes that use them update in place. Only for plain identifier
  * parameters that the row never re-declares or assigns; otherwise the row is created again instead.
  */
-function liveRow(row, reads) {
+function liveRow(row, reads, [item, index]) {
   if (row.async || row.generator || row.params.length > 2 || row.params.some(p => p.type !== 'Identifier')) return false;
-  const names = new Map(row.params.map((p, k) => [p.name, k ? '_$$ix()' : '_$$it()']));
+  const names = new Map(row.params.map((p, k) => [p.name, `${k ? index : item}()`]));
   let ok = true;
   const refs = [];
   const visit = (n, parent, key) => {

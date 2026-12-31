@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+No change to the public API.
+
+- **Fix:** in an `each()` inside an `each()`, a row that is not a plain `` html`…` `` (for example `` col => wide ? html`…` : html`…` ``) read its own item and index where it used those of the outer row, without a warning. Only the compiler changed: the runtime is the same, and so is the compiled code of lists that are not nested this way.
+
 ## 0.2.1 (2026-12-31)
 
 No change to the public API.
