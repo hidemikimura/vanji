@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 (2026-12-31)
 
 No change to what is there. New in the optional entry point `@hidemikimura/vanji/app`:
 
