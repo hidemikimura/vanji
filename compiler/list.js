@@ -89,7 +89,7 @@ export function emitList(call, parent, marker, api, err) {
     if (b.type === 'attr' && b.a.name[0] === '@') {
       const name = b.a.name, [type, ...mods] = name.slice(1).split('.');
       if (mods.length)
-        err(`Unknown modifier ".${mods[0]}" in "${name}"`, 'Event modifiers are not supported: call e.preventDefault() / e.stopPropagation() in the handler.');
+        err('event-modifier', `Unknown modifier ".${mods[0]}" in "${name}"`, 'Event modifiers are not supported: call e.preventDefault() / e.stopPropagation() in the handler.');
       // every event type: one capture listener on the list's parent (src/list.js)
       const h = fn(source(exprs[b.a.parts[0].hole]));
       (events[type] ||= []).push(`[_$$r => ${keep(b.el, b.path, b.safe)}, ${h}]`);

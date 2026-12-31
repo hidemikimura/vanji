@@ -2,10 +2,10 @@
 
 `html` テンプレート + シグナル + 事前コンパイルの、超軽量 UI フレームワーク。
 
-- **AI が扱いやすい**: ルールは「シグナルを読む式（関数呼び出しを含む式）はリアクティブ」の 1 つだけ。公開 API は 12 個。誤りはコンパイル時に修正案つきで報告。全仕様は `llms.txt` 1 ファイル
+- **AI が扱いやすい**: ルールは「シグナルを読む式（関数呼び出しを含む式）はリアクティブ」の 1 つだけ。公開 API は 12 個。誤りはコンパイル時に、診断コード・元のファイルの位置・修正案つきで報告。仕様は `llms.txt` を入口に、詳細（`llms/`）と動作検証済みのサンプル（`recipes/`）を同梱
 - **ビルド必須**: `html` テンプレートはビルド時に「テンプレート複製 + ノード直接参照 + バインディング」へ変換される。実行時のテンプレート解析なし
 - **リストはコンパイラが専用コードにする**: 行ごとのリアクティブなノードやクロージャを作らず、行ごとに前回値のメモだけを持つ（thane を参考にした方式）
-- **軽量**: ランタイムは本番ビルドで gzip 約 3.8KB（リスト付きの典型的なアプリで約 3.6KB、カウンター程度なら約 2.0KB）。開発時だけの長いエラーメッセージと検査は、本番ビルドで自動的に取り除かれる（`npm run size` で計測）
+- **軽量**: ランタイムは本番ビルドで gzip 約 3.9KB（リスト付きの典型的なアプリで約 3.7KB、カウンター程度なら約 2.1KB）。開発時だけの長いエラーメッセージと検査は、本番ビルドで自動的に取り除かれる（`npm run size` で計測）
 - 対象外: Lit 互換、SSR / ハイドレーション、Custom Elements
 
 > 名前は「vanilla JS」から（素の JS に近い速さと軽さを目指す）。旧名は hayate（仮称）。
@@ -42,9 +42,11 @@ mount(Counter, document.getElementById('app'));
 
 TypeScript は Vite が先に JS へ変換するので、そのまま `.ts` で書けます（`example/` 参照）。型定義は同梱しています。
 
-AI に書かせるときは、パッケージに同梱の全仕様 `node_modules/@hidemikimura/vanji/llms.txt` を読ませてください。
+AI に書かせるときは、パッケージに同梱の `node_modules/@hidemikimura/vanji/llms.txt` を最初に読ませてください。インストールした版の仕様そのもので、作業ごとにどの詳細資料（`llms/*.md`）とサンプル（`recipes/*.ts`）を読むかも書いてあります。
 
-Claude Code 向けの skill も同梱しています（導入手順、ルール、リスト・フォーム・データ読み込み・外部ライブラリの書き方、よくある誤り、確認の手順）。プロジェクトにコピーすると、vanji のコードを書くときに自動で使われます。
+コンパイラは、動かない・意図と違う可能性が高い書き方も警告します（シグナルの値の取り出し、配列の直接変更、行が更新されない `each` の書き方など）。AI に書かせるプロジェクトでは、警告でビルドを失敗させる設定をおすすめします。コードの一覧、設定例、警告では見つけられないものは [`llms/diagnostics.md`](llms/diagnostics.md) にあります。
+
+Claude Code 向けの skill も同梱しています（仕様の読み方、警告の扱い、動作確認の手順。仕様そのものは複製せず、インストールした版のファイルを読ませます）。プロジェクトにコピーすると、vanji のコードを書くときに自動で使われます。
 
 ```sh
 mkdir -p .claude/skills && cp -R node_modules/@hidemikimura/vanji/skills/vanji .claude/skills/
@@ -93,7 +95,8 @@ html`<ul>${each(todos(), t => html`
 - 行のテンプレートが 1 つの要素で、穴がアイテムのフィールドを読むだけなら、行ごとにエフェクトもクロージャも作りません。`selected() === row.id ? 'on' : ''` はリスト全体で 1 つの購読になり、選択が変わると前後 2 行だけを書き換えます
 - 行の中のイベントは、種類ごとにリストの親要素の 1 つのキャプチャリスナーで受けます。ハンドラは target から外側へ順に呼ばれ、`this` と `e.currentTarget` はその要素で、行の最新のアイテムを見ます。親要素自身のリスナーより先に動くので、行の `stopPropagation()` で止められます。バブリングしないイベント（focus など）は、対象の要素のハンドラだけが動きます
 - 関数を呼ぶ穴は行ごとのエフェクトになります。入れ子のテンプレートやコンポーネント、ブロック本体の行関数、複数の要素からなる行も使えます（行ごとのスコープを持つ汎用の経路）。こちらも同じキーなら行を残し、アイテムや index を使う部分だけを更新するので、行の中で作ったもの（`onMount` / `ref` で作ったエディタなど）は残ります。ブロック本体の先頭でコピーした値（`const t = r.title`）は作ったときの値のままです
-- 例外: 行関数を名前で渡す（`each(items(), Row, …)`）か、アイテムを分割代入で受け取る（`({ id }) => …`）と、アイテムが入れ替わったときに行を作り直します
+- 行をコンポーネントにするときは getter を渡します（`t => Row(() => t)` とし、`Row` の穴で `t()` を読む）。`t => Row(t)` と値で渡すと、行は残るので**古いアイテムを表示し続けます**（警告が出ます）
+- 行関数を名前で渡す（`each(items(), Row, …)`）か、汎用の経路になる行でアイテムを分割代入で受け取ると、アイテムが入れ替わったときに行を作り直します（警告が出ます）
 - 2 番目の引数 `index` はただの数値で、行が動いても正しい値になります
 
 ## API
@@ -139,7 +142,7 @@ const _tmpl$0 = _$template("<button>Count: <!>!</button>");
 
 ```sh
 npm install
-npm test        # シグナル / コンパイラ / jsdom 上の DOM 統合テスト
+npm test        # シグナル / コンパイラ / 警告 / DOM / recipes / 文書のコード例 / Vite でのビルド
 npm run size    # ランタイムの min / gzip / brotli サイズ（本番ビルドと開発ビルド）
 cd example && npm install && npm run dev
 cd bench && npm install && npx playwright install chromium && npm run build   # thane のビルド用に Bun も npm で入る
@@ -240,8 +243,9 @@ src/dom.js          DOM ランタイム（template / insert / 汎用 each / when
 src/list.js         リストの高速な経路（コンパイラが行テンプレートから作る仕様で動く）
 src/internal.js     コンパイル済みコードが使うヘルパー（非公開 API）
 src/dev.js          開発フラグ（本番ビルドではプラグインが false にする）
-compiler/           コンパイラ（index / template / list / ast）と Vite / Rollup プラグイン
-llms.txt            AI 向け全仕様
+compiler/           コンパイラ（index / template / list / ast）、警告（lint）と Vite / Rollup プラグイン
+llms.txt            AI 向け仕様の入口（llms/ に詳細）
+recipes/            動作検証済みのサンプル（非同期処理・保存・テナント切り替えなど）
 docs/design-v2.md   v2 の設計（thane を参考にした作り直し）
 example/            Vite + TypeScript のサンプル
 site/               GitHub Pages のサイト（vanji 製。`main` / `master` に push すると .github/workflows/pages.yml が公開）

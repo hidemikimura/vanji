@@ -5,10 +5,10 @@ import { emitList } from './list.js';
 
 /**
  * @param {{ code: string, id: string, use: (name: string) => string, isHtmlTag: Function, isEach: Function,
- *           isWhen: Function, templates: Map<string, object>, handled: Set<object>, fail: Function }} ctx
+ *           isWhen: Function, templates: Map<string, object>, handled: Set<object>, fail: Function, recreated: Map<object, boolean> }} ctx
  */
 export function createTemplateCompiler(ctx) {
-  const { code, use, isHtmlTag, isEach, isWhen, templates, handled, reads } = ctx;
+  const { code, use, isHtmlTag, isEach, isWhen, templates, handled, reads, recreated } = ctx;
   const calls = n => hasCall(n, isHtmlTag, reads);
   const generated = new Map();
 
@@ -52,13 +52,13 @@ export function createTemplateCompiler(ctx) {
   /** Parse and validate a template: { tree, roots, exprs, kind, err }. */
   function parseTemplate(tpl) {
     const at = { line: tpl.loc.start.line, column: tpl.loc.start.column };
-    const err = (message, hint, node) =>
-      ctx.fail(message, hint, node ? { line: node.loc.start.line, column: node.loc.start.column } : at);
+    const err = (code, message, hint, node) =>
+      ctx.fail(code, message, hint, node ? { line: node.loc.start.line, column: node.loc.start.column } : at);
     const quasis = tpl.quasi.quasis;
     const exprs = tpl.quasi.expressions;
     let src = '';
     quasis.forEach((q, i) => {
-      if (q.value.cooked == null) err('Invalid escape sequence in template');
+      if (q.value.cooked == null) err('invalid-escape', 'Invalid escape sequence in template');
       src += q.value.cooked;
       if (i < exprs.length) src += HO + i + HC;
     });
@@ -66,7 +66,7 @@ export function createTemplateCompiler(ctx) {
     try {
       tree = parseHTML(src);
     } catch (e) {
-      if (e instanceof TemplateError) err(e.message, e.hint);
+      if (e instanceof TemplateError) err('html-syntax', e.message, e.hint);
       throw e;
     }
     exprs.forEach(expr =>
@@ -74,6 +74,7 @@ export function createTemplateCompiler(ctx) {
         if (isFn(n)) return false;
         if (n.type === 'AwaitExpression' || n.type === 'YieldExpression')
           err(
+            'await-in-hole',
             `"${n.type === 'AwaitExpression' ? 'await' : 'yield'}" cannot be used directly inside a template hole`,
             'Assign the result to a variable before the template.',
             n
@@ -87,7 +88,7 @@ export function createTemplateCompiler(ctx) {
     const rootEls = roots.filter(n => n.type === 'el');
     if (rootEls.length && rootEls.every(n => isSvgOnly(n.tag))) kind |= 2;
     else if (rootEls.some(n => isSvgOnly(n.tag)))
-      err('SVG and HTML elements cannot be mixed at the template root', 'Wrap SVG content in <svg>.');
+      err('svg-html-mixed', 'SVG and HTML elements cannot be mixed at the template root', 'Wrap SVG content in <svg>.');
 
     const markDynamic = el => {
       let dyn = false;
@@ -95,7 +96,7 @@ export function createTemplateCompiler(ctx) {
         const special = /^[@.?]/.test(a.name) || a.name === 'ref';
         const hasHole = a.parts && a.parts.some(p => typeof p !== 'string');
         if (special && !(a.parts && a.parts.length === 1 && hasHole))
-          err(`"${a.name}" must be bound to exactly one hole`, `Write ${a.name}=\${value} (no quotes mixing text and holes).`);
+          err('attribute-binding', `"${a.name}" must be bound to exactly one hole`, `Write ${a.name}=\${value} (no quotes mixing text and holes).`);
         a.dynamic = !!hasHole;
         dyn ||= a.dynamic;
       }
@@ -106,7 +107,7 @@ export function createTemplateCompiler(ctx) {
           if (n.type === 'hole' || (n.type === 'el' && n.attrs.some(a => a.parts && a.parts.some(p => typeof p !== 'string'))))
             holes = true;
         });
-        if (holes) err('Holes are not supported inside a nested <template> element');
+        if (holes) err('hole-in-template-element', 'Holes are not supported inside a nested <template> element');
       }
       for (const c of el.children) {
         if (c.type === 'hole') dyn = true;
@@ -169,7 +170,7 @@ export function createTemplateCompiler(ctx) {
     return tmpl.name;
   }
 
-  const api = { source, parseTemplate, layout, register, use, isHtmlTag, isEach, isWhen, handled, reads, calls };
+  const api = { source, parseTemplate, layout, register, use, isHtmlTag, isEach, isWhen, handled, reads, calls, recreated };
 
   function genTemplateUncached(tpl) {
     const t = parseTemplate(tpl);
@@ -186,7 +187,7 @@ export function createTemplateCompiler(ctx) {
     const noDirective = (i, where) => {
       const e = exprs[i];
       if (isEach(e) || isWhen(e))
-        err(`${e.callee.name || e.callee.property.name}() can only be used as content, not in ${where}`, 'Write it between tags: html`<ul>${each(…)}</ul>`.', e);
+        err('directive-position', `${e.callee.name || e.callee.property.name}() can only be used as content, not in ${where}`, 'Write it between tags: html`<ul>${each(…)}</ul>`.', e);
     };
 
     // Holes of a live each() row that read only its item / index (no other call): one effect per template
@@ -249,7 +250,7 @@ export function createTemplateCompiler(ctx) {
       if (name[0] === '@') {
         const [type, ...mods] = name.slice(1).split('.');
         if (mods.length)
-          err(`Unknown modifier ".${mods[0]}" in "${name}"`, 'Event modifiers are not supported: call e.preventDefault() / e.stopPropagation() in the handler.');
+          err('event-modifier', `Unknown modifier ".${mods[0]}" in "${name}"`, 'Event modifiers are not supported: call e.preventDefault() / e.stopPropagation() in the handler.');
         stmts.push(`${v}.addEventListener(${JSON.stringify(type)}, ${src(single)});`);
       } else if (name === 'ref') {
         stmts.push(`(${src(single)})(${v});`);
@@ -315,9 +316,10 @@ function emitEach(e, parent, marker, api, err) {
 function checkEach(e, api, err) {
   api.handled.add(e);
   const [items, row, opts, extra] = e.arguments;
-  if (!items || !row) err("each() needs items and a row function: each(items, row => html`…`, { key: 'id' })", undefined, e);
+  if (!items || !row) err('each-arguments', "each() needs items and a row function: each(items, row => html`…`, { key: 'id' })", undefined, e);
   if (extra || (opts && opts.type !== 'ObjectExpression'))
     err(
+      'each-arguments',
       'each() takes (items, row, { key }): the key moved into the options',
       "Write each(todos(), t => html`<li>…</li>`, { key: 'id' }) or { key: t => t.id }.",
       e
@@ -334,6 +336,7 @@ function genericEach(e, api, err) {
   const ix = inline && (row.params.length > 1 || row.params.some(p => p.type === 'RestElement'));
   const live = inline && liveRow(row, api.reads);
   const flags = (ix ? 1 : 0) | (live ? 2 : 0);
+  if (!live) api.recreated.set(e, !!ix); // compiler/lint.js decides whether that deserves a warning
   let rowSrc = source(row);
   if (live) {
     const names = ['_$$it', '_$$ix'].slice(0, row.params.length);
@@ -386,6 +389,6 @@ function liveRow(row, reads) {
 /** `when(cond, yes, no)` with every argument as a function. */
 function whenCall(e, api, err) {
   api.handled.add(e);
-  if (!e.arguments.length) err('when() needs a condition: when(cond, yes, no?)', undefined, e);
+  if (!e.arguments.length) err('when-arguments', 'when() needs a condition: when(cond, yes, no?)', undefined, e);
   return `${api.use('when')}(${e.arguments.map(a => `() => (${api.source(a)})`).join(', ')})`;
 }

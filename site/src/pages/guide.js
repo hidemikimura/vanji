@@ -126,8 +126,8 @@ export const Guide = () => html`<article class="guide">
   <section id="build">
     <h2>${t(SECTIONS[8][1])}</h2>
     <p>${t({
-      en: 'In a production build (vite build) the plugin removes the development-only code: the long error messages and some checks. The runtime is then about 3.7 KB gzipped (2.0 KB for a counter). Pass vanji({ dev: true }) or { dev: false } to choose explicitly.',
-      ja: '本番ビルド（vite build）では、プラグインが開発時だけのコード（長いエラーメッセージと一部の検査）を取り除きます。ランタイムは gzip で約 3.7 KB（カウンターなら 2.0 KB）です。vanji({ dev: true }) / { dev: false } で明示もできます。',
+      en: 'In a production build (vite build) the plugin removes the development-only code: the long error messages and some checks. The runtime is then about 3.9 KB gzipped (2.1 KB for a counter). Pass vanji({ dev: true }) or { dev: false } to choose explicitly.',
+      ja: '本番ビルド（vite build）では、プラグインが開発時だけのコード（長いエラーメッセージと一部の検査）を取り除きます。ランタイムは gzip で約 3.9 KB（カウンターなら 2.1 KB）です。vanji({ dev: true }) / { dev: false } で明示もできます。',
     })}</p>
   </section>
 
@@ -139,6 +139,6 @@ export const Guide = () => html`<article class="guide">
       <li>${t({ en: 'The compiler rejects HTML that browsers would rewrite: close every element and put <tr> inside <tbody>.', ja: 'ブラウザが書き換える HTML はコンパイルエラーになります。要素は必ず閉じ、<tr> は <tbody> の中に書きます。' })}</li>
       <li>${t({ en: 'Not included: JSX, a router, context, server rendering, custom elements.', ja: '含まれないもの: JSX、ルーター、コンテキスト、サーバーレンダリング、カスタム要素。' })}</li>
     </ul>
-    <p>${t({ en: 'The complete reference is one file: ', ja: '全仕様は 1 ファイルです: ' })}<a href="llms.txt">llms.txt</a></p>
+    <p>${t({ en: 'The reference starts here: ', ja: '仕様の入口はこちらです: ' })}<a href="llms.txt">llms.txt</a></p>
   </section>
 </article>`;

@@ -1,6 +1,9 @@
 .tmp
+.tmp-vite-*
 node_modules
 dist
 dist-*
 .thane
 site/public/llms.txt
+site/public/llms
+site/public/recipes
