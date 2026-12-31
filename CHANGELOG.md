@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.2.0 (2026-12-31)
+
+The 12 functions of the public API are unchanged. New, optional entry point `@hidemikimura/vanji/app`:
+
+- `resource(key, load, { enabled, keepData })`: data for a key, with status, error and refetch. The data of the old key is gone in the moment the key changes, requests are cancelled, late answers are ignored.
+- `context` / `provide` / `inject`: values for everything created inside a part of the tree.
+- `errorBoundary(children, { fallback, onError })`: replaces a part that fails, at creation or in a later update, and can create it again.
+- `lazy(load, { loading, failed })`: a component whose code is loaded when it is first shown.
+- Together 1.5 KB gzipped, only what is imported. See `llms/app.md`, `recipes/admin-app.ts`.
+- New warnings `component-not-called` and `created-in-function`; `cleanup-after-await` also covers `resource()` and `inject()`; the signals of a resource are checked like others.
+
+**Errors in effects and lists behave differently** (before, state was left half updated):
+
+- An effect or hole that throws no longer keeps the other effects of the same write from running. The first error is still thrown by `set()`; further ones are reported as uncaught errors.
+- A `computed` that throws throws to every reader until its inputs change. Before, the second read returned the old value.
+- A cleanup that throws no longer stops the other cleanups; its error is reported as an uncaught error.
+- When a row of `each()` throws, all rows are disposed and created again by the next update. Before, half-created rows stayed subscribed.
+- `root()` and `mount()` dispose what they created when the component throws.
+- Cost: 277 bytes more runtime for every app (4,182 bytes gzipped). Speed and memory are unchanged within measurement noise.
+
+- **Fix:** a component, or a `when()` branch, whose template has a reactive hole at its root (`` html`<button>…</button>${n()}` ``) was created again on every change of that hole, losing its state, focus and typed text. Now only the hole updates. Cost: 78 bytes more runtime; in lists whose rows have holes at their root, updating or removing one of 1,000 rows takes about 0.05-0.07 ms longer. Other operations and memory are unchanged within measurement noise.
+
+- **Documentation fix:** `each(items(), r => Row(r), { key })` was recommended, but such a row keeps showing the old item after an update, because `Row` runs once. Write the row inline or pass a getter, `r => Row(() => r)`. The compiler now warns.
+- New warnings for code that compiles but is probably wrong: values read from a signal outside the template, components that choose what to return by a signal, arrays / objects changed in place, signals used without calling them, async effects, `onCleanup` after an `await`, list rows that go stale or are created again. **Existing projects may see new warnings**; builds do not fail unless you configure it.
+- Every error and warning has a stable code and a hint, and is a structured Rollup log (`pluginCode`, `loc`, `hint`). See `llms/diagnostics.md`.
+- Positions now point into the original TypeScript file instead of the JavaScript it was turned into.
+- Modules without templates (stores) are checked too.
+- `llms.txt` is a short start page; details are in `llms/`, and tested examples in `recipes/`. The skill points to them instead of repeating the API.
+- New build-time dependency: `@jridgewell/sourcemap-codec` (already used by magic-string).
+
 ## 0.1.1 (2026-12)
 
 No change to the public API.

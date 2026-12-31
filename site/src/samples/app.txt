@@ -1,0 +1,19 @@
+import { html } from '@hidemikimura/vanji';
+import { resource, context, provide, inject, errorBoundary, lazy } from '@hidemikimura/vanji/app';
+
+const Session = context('Session');
+const Chart = lazy(() => import('./chart').then(m => m.Chart));   // a chunk of its own
+
+const Members = () => {
+  const { api, tenantId } = inject(Session);
+  const members = resource(() => tenantId, (id, abort) => api.members(id, abort));
+  return html`<p>${members.status() === 'loading' ? 'Loading…' : members.data()?.length}</p>`;
+};
+
+// another tenant: a new session and new components, no old data on the screen
+const App = (api, tenantId) => html`<main>
+  ${provide(Session, { api, tenantId: tenantId() }, () => Members())}
+  ${errorBoundary(() => Chart(), {
+    fallback: (error, reset) => html`<button @click=${reset}>Try again</button>`,
+  })}
+</main>`;

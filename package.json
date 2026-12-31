@@ -1,6 +1,6 @@
 {
   "name": "@hidemikimura/vanji",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "A tiny compile-time UI framework: html`` templates + signals, close to vanilla JS in speed and memory",
   "keywords": [
     "ui",
@@ -24,6 +24,10 @@
       "types": "./src/index.d.ts",
       "default": "./src/index.js"
     },
+    "./app": {
+      "types": "./src/app.d.ts",
+      "default": "./src/app.js"
+    },
     "./vite": {
       "types": "./compiler/vite.d.ts",
       "default": "./compiler/vite.js"
@@ -40,6 +44,8 @@
     "src",
     "compiler",
     "skills",
+    "llms",
+    "recipes",
     "llms.txt",
     "README.md",
     "CHANGELOG.md",
@@ -54,11 +60,14 @@
     "prepublishOnly": "npm test"
   },
   "dependencies": {
+    "@jridgewell/sourcemap-codec": "^1.6.0",
     "acorn": "^8.12.0",
     "magic-string": "^0.30.10"
   },
   "devDependencies": {
     "esbuild": "^0.21.5",
-    "jsdom": "^24.1.0"
+    "jsdom": "^24.1.0",
+    "typescript": "^5.9.3",
+    "vite": "^5.4.21"
   }
 }

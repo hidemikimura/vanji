@@ -45,8 +45,8 @@ export const Home = () => html`<article class="home">
       })}</dd>
       <dt>${t({ en: 'Made to be written by AI', ja: 'AI が書きやすいように' })}</dt>
       <dd>${t({
-        en: 'The whole API fits in one llms.txt, a Claude Code skill ships with the package, and compile errors point at the line with a hint on how to fix it.',
-        ja: '全 API が 1 つの llms.txt に収まり、Claude Code 用の skill をパッケージに同梱しています。コンパイルエラーは行の位置と直し方のヒントを示します。',
+        en: 'The specification ships with the package, from a short llms.txt to tested examples. Errors and warnings point at the line with a hint on how to fix it.',
+        ja: '短い llms.txt から検証済みのサンプルまで、仕様をパッケージに同梱しています。エラーと警告は行の位置と直し方のヒントを示します。',
       })}</dd>
     </dl>
   </section>

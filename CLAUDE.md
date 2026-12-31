@@ -35,16 +35,22 @@ src/internal.js     コンパイル済みコードが import するヘルパー�
 src/dev.js          開発フラグ `DEV`（本番ビルドではプラグインが各ランタイムファイルの `DEV` を `false` に書き換える）
 src/index.js        公開 API（12 個。html / each / when はコンパイルで消える目印）
 src/index.d.ts      型定義
-compiler/index.js   入口（import の解決、lint、each / when の置き場所チェック、出力）
+src/app.js          任意の補助機能の入口 `@hidemikimura/vanji/app`（resource.js / context.js / error-boundary.js / lazy.js、共通の parts.js、型は app.d.ts）
+compiler/index.js   入口（import の解決、each / when の置き場所チェック、出力）
+compiler/lint.js    警告のルール（lint-values.js: 値とシグナルの追跡、scope.js: 名前の解決）
+compiler/diagnostics.js  エラー・警告の文字列の形
+compiler/position.js  TypeScript の元の位置への変換（ソースマップ）
 compiler/template.js  テンプレート 1 つの変換（レイアウト、穴の種類ごとのコード）
 compiler/list.js    リストの高速な経路のコード生成
 compiler/ast.js     AST の共通処理（walk、hasCall など）
 compiler/parse-html.js  テンプレート用の厳格な HTML パーサ
 compiler/vite.js    Vite / Rollup プラグイン
-llms.txt            AI 向けの全仕様（API を変えたら必ず更新）
-skills/vanji/       利用者向けの Claude Code skill（SKILL.md と references/patterns.md。パッケージに同梱。API を変えたら llms.txt と一緒に更新）
+llms.txt            AI 向け仕様の入口。API 一覧とどれを読むかの案内（API を変えたら必ず更新）
+llms/*.md           詳細（reactivity / lists / app / async / templates / diagnostics）
+recipes/*.ts        動作検証済みのサンプル。文書にはコードを写さず、ここを参照する
+skills/vanji/       利用者向けの Claude Code skill（SKILL.md のみ。作業の進め方だけを書き、仕様は llms.txt に任せる。パッケージに同梱）
 docs/design-v2.md   v2 の設計の記録
-test/               node:test + jsdom（62 件）
+test/               node:test + jsdom（docs.test.js: 文書のコード例、recipes.test.js: サンプル、lint.test.js: 警告、vite.test.js: 実際の Vite ビルド）
 example/            Vite + TypeScript のサンプル
 site/               GitHub Pages のサイト（vanji 製、英日。https://hidemikimura.github.io/vanji/）
 bench/              素の JS / lit-html / Solid / Svelte / thane との比較ベンチマークと調査スクリプト
@@ -68,7 +74,7 @@ node memory.mjs       # メモリ（jsBlinkKB = JS ヒープ + Blink ヒープ�
 cd site
 npm install
 npm run dev           # サイトの開発サーバ（http://localhost:5173/vanji/）
-npm run build         # llms.txt を public/ にコピーしてからビルド
+npm run build         # llms.txt・llms/・recipes/ を public/ にコピーしてからビルド
 ```
 
 - `bench/` は `vanji` を `file:..` で参照している（シンボリックリンク）。ランタイムを変えたら `npm run build` し直すだけでよい
@@ -110,6 +116,22 @@ npm run build         # llms.txt を public/ にコピーしてからビルド
 - `when(cond, yes, no)` と汎用 `each(list, row, opts)` は、コンパイラが引数を関数に包んで呼ぶ（`() => (式)`）。`resolve()` で関数を外すので、旧形式（関数を渡す）でも動く
 - `template(html, kind)` の `kind`: 1 = ルートが複数（DocumentFragment を返す）、2 = SVG 断片、4 = カスタム要素を含む（`importNode` を使う）
 
+### エラーの伝播（signals.js、2026-12-31 に変更）
+
+- `flush` は、失敗したエフェクトがあっても残りを実行する。最後に最初のエラーを投げ（`set()` の呼び出し元に届く）、2 つ目以降は `throwLater`（`setTimeout`）で未捕捉エラーとして報告する
+- `computed` のエラーはノードの `b` に `{ e }` で持ち、読むたびに投げる。クリーンアップのエラーは 1 つずつ `throwLater`
+- `catcher`（`errorBoundary()` が最初に呼ばれたときに設定）: エフェクトと onMount のエラーを、投げる前に渡す。`running` は失敗したノード
+- リストは、行の作成・更新で例外が出たら全行を破棄して空の状態に戻す（`abandon` / `show`）。作りかけの行のスコープを残さないため。`rowScope` は自分のスコープを破棄してから投げ直す
+
+### app.js（任意の補助機能）
+
+- コアからは import しない。使わないアプリに入らないことは `test/vite.test.js` で確かめている
+- **resource**: `data()` などは「現在のキー」と「最後の応答（どのキーのものか）」から computed で導く。エフェクトで消す方式だと、エフェクトの順序によって新しいキーと古いデータが同時に見えるため。キーは変わるたびに別オブジェクト（`cell`）なので、A → B → A でも古い応答は使わない
+- **context**: スコープノードの `a` にコンテキスト、`b` に値を置き、`inject` は `p` をさかのぼる。グローバルな状態はない。`provide` の子は関数（引数は先に評価されるため）。`own()` で観測者はそのまま、所有者だけを変えるので、関数の中の `Card(id())` は穴に直接書いたのと同じように追跡される
+- **errorBoundary**: 内容・代替表示・表示中のものの 3 つの computed。直下の穴（部品）は境界の中（`shown`）で読む。外の穴に読ませると、そのエラーが境界を素通りするため。返り値を配列 `[shown]` にするのは、関数のまま返すと穴ごと再実行されるため
+- **lazy** は resource の上に作っている。`failed` がなければエラーを投げ、境界に任せる
+- 見送ったもの: キャッシュ、自動リトライ、楽観的更新、イベント・Promise のエラーの自動捕捉（理由と代替は `llms/app.md`）
+
 ### compiler
 
 - `html` テンプレートを「テンプレート複製 + `firstChild` / `nextSibling` での直接参照 + バインディング」の IIFE に変換する
@@ -126,7 +148,10 @@ npm run build         # llms.txt を public/ にコピーしてからビルド
 - **ブラウザが HTML を自動補正する書き方はコンパイルエラーにする**（`<table>` 直下の `<tr>`、`<p>` 内のブロック要素、閉じ忘れなど）。静的 HTML はパーサの AST から再生成しており、補正が入るとノード参照のパスがずれるため
 - **テンプレート直下（ルート）の穴**（2026-12 に対応、相談のうえ案 A）: そのテンプレートは配列 `[ノード, 部品, …]` を返す。DocumentFragment は挿入されると空になり、直下の穴がそこへ挿入し続けられないため。部品は、関数を呼ぶ穴なら `memo(() => 式)`（中身をノード配列にそろえた computed。依存が変わったときだけ作り直す）、呼ばない穴なら `nodes(値)`（作成時に 1 回）、`each` / `when` は汎用版の関数。配列を描く側（親の穴・汎用 each・when・mount）の更新処理が毎回 `flat()` し直すので、ノードが取り残されない。直下に穴があるテンプレートは高速リストの行にならない（汎用 each になる）
 - `each()` / `when()` は穴の中に直接書いたものだけをコンパイルする。それ以外の場所の呼び出しは修正案つきのコンパイルエラー（`handled` で記録して最後に検査）。`each` の旧形式（`each(list, key, row)`）もエラーで案内する
-- lint 警告は 1 種類: `s.set` などを呼ばずに渡している
+- **警告（2026-12）**: 一覧は `llms/diagnostics.md`。方針は「モジュールの中だけで誤りだと分かるときだけ出す。import・引数・種類の分からない値には黙る。意図的なら `peek()` / `untrack()` で書ける」。行の作り直しは、`template.js` が `recreated` に記録し、`lint.js` が警告するかを決める。ルールを足すときは、`llms/` に悪い例（```` ```ts bad=コード ````）と正しい例、`test/lint.test.js` に「警告しない」例を必ず足す
+- `each(items(), r => Row(r), { key })` は、行が残るのに `Row` は 1 回しか走らないので古い表示のまま（以前の文書が勧めていた誤り）。`r => Row(() => r)` と書く。意味は変えず、警告（`each-row-snapshot`）で知らせる
+- 直下の穴の部品（2026-12 に修正）: 穴の値が関数（部品）を含む配列なら、`hInsert` は値を求めるだけにして、部品を読むのは子ノード `hParts` が行う。以前は同じエフェクトで読んでいたため、部品が変わるたびに穴の式（コンポーネントの呼び出しや `when` の枝）が再実行され、状態が消えていた。`memo` / `nodes` も部品を呼ばずに残し、直下の `when` は `memo` で包む（隣の部品の変化で枝を作り直さないため）。計測（Chromium 160、同じ回で前後を交互に、2026-12-31）: 標準の 9 操作・`micro.mjs`・メモリはぶれの範囲。直下の穴の更新 1,000 回 2.55 → 0.92ms、直下に穴がある行のリスト（1,000 行）で 1 行更新 0.245 → 0.310ms・1 行削除 0.245 → 0.290ms、汎用リストの作成 +3〜4%。サイズは gzip で全体 3,827 → 3,905B
+- プラグインは TypeScript が JS になったあとに動くので、位置は `getCombinedSourcemap()` で元のファイルに戻す
 - 入力は素の JavaScript。TypeScript は Vite が先に JS へ変換するので、プラグインは `enforce` を付けない
 - **開発ビルドと本番ビルド**（2026-12）: ランタイムの開発時だけのコードは `if (DEV)` / `DEV ? 長い : 短い` で書く（`import { DEV } from './dev.js'`）。プラグイン（`compiler/vite.js`）は本番ビルド（Vite: `config.isProduction`、Rollup: `NODE_ENV === 'production'`、`dev` オプションで上書き）のとき、`src/` の各ファイルの `DEV` を文字どおり `false` に置き換え、import を消す。import した定数のままだと esbuild は `if (!1) throw …` を消さないため。本番でも重複キーとエフェクトの無限ループの検査は残し、短いメッセージ（`vanji: duplicate key` など）を投げる。`scripts/size.js` は同じ置き換え（`withoutDev`）で本番サイズを測る
 
@@ -163,7 +188,7 @@ npm run build         # llms.txt を public/ にコピーしてからビルド
 この回の 1,000 行追加の素の JS（1.91ms）と 1,000 行クリアの vanji（1.83ms）は前回（1.53ms・1.47ms）より遅く出た。処理は変えていないのでぶれと考えている（原因未特定）。
 v2 で、重い操作は素の JS・thane とほぼ同じになった（v1 は 1.1〜1.8 倍）。10 行おきの更新は v2 で一度 1.89〜2.00 倍（v1 は 1.67〜1.88 倍）になったが、テキストノードを行に持つ変更（2026-12、0.1.1）で 1.33〜1.63 倍になった（同じ回の thane 1.56〜1.67 倍）。`micro.mjs`（400 回繰り返し）では 1.36〜1.41 → 1.14〜1.22 倍（thane 1.14〜1.21 倍）。内訳（`profile-rep.mjs`）では、100 行の書き換えで `text()` 約 37µs と `u` 約 6µs に対し、thane の行更新は約 33µs だった。`text()` の検査（nodeType・nextSibling）を外しても変わらず、効いたのは要素パス（`firstElementChild` など）をたどらないこと。選択だけのバインディングを `u` から外す変更と、前回の配列（`prev`）をやめる変更は、単独ではぶれの範囲だった（メモリと確保が減るので残した）。表の 1 行削除（3.33〜3.67 倍）は、`micro.mjs` では変更前と差がなく（26.8 → 28.1µs、ページごとの値は重なる。`prev` に戻しても 28.4µs）、素の JS の値が 5µs 刻みで 0.020 → 0.015ms になったことによる。1 行削除は一度 3.67〜4.33 倍に悪化したが、`list.js` の先頭・末尾の比較で同一オブジェクトをループ内で判定し、関数呼び出しを減らして 2.75〜3.33 倍に戻した（thane 2.25〜3.00 倍）。ベンチマークの vanji の更新コードは thane と同じ書き方（`slice()` して 10 件おきに置き換え）にそろえた（効果はぶれの範囲）。
 メモリ（JS ヒープ + Blink ヒープの増分、10,000 行）: 素の JS 72,458KB / thane 72,559KB / vanji 72,757KB / Solid 81,625KB / Svelte 84,107KB / lit-html 89,406KB。JS ヒープは vanji 1,996KB（v1 は 6,840KB、テキストノードを持つ前は 1,951KB）、thane 1,788KB。10,000 行の vanji は 3 回のうち 1 回が約 +580KB ずれた（原因未特定）。
-ランタイムサイズ（gzip、本番ビルド）: 全体 3,827B、典型的なアプリ（リストの高速な経路を含む）3,582B、カウンター 2,003B。開発ビルドは全体 4,134B（長いエラーメッセージと検査を含む）。
+ランタイムサイズ（gzip、本番ビルド）: 全体 4,182B、典型的なアプリ（リストの高速な経路を含む）3,890B、カウンター 2,267B。開発ビルドは全体 4,492B（長いエラーメッセージと検査を含む）。
 
 ## 次の作業（上から順に）
 
@@ -184,7 +209,7 @@ v2 で、重い操作は素の JS・thane とほぼ同じになった（v1 は 1
 
 ```sh
 npm test                    # prepublishOnly でも走る
-npm pack --dry-run          # 入るファイル: src / compiler / skills / llms.txt / README.md / CHANGELOG.md / LICENSE / package.json
+npm pack --dry-run          # 入るファイル: src / compiler / skills / llms / recipes / llms.txt / README.md / CHANGELOG.md / LICENSE / package.json
 npm login
 npm publish                 # publishConfig.access = public（スコープ付きでも公開になる）
 ```
@@ -199,6 +224,7 @@ npm publish                 # publishConfig.access = public（スコープ付き
 - **負けている・変わっていない・悪化した結果も、そのまま報告する。** 都合のよい数値だけを選ばない。原因が特定できていないことは「未特定」と書く
 - 性能改善は 1 つずつ行い、テスト（`npm test`）と `check.mjs` を通してからコミットする
 - `each()` と `reconcile()` を変えたら、ランダム操作テスト（`test/dom.test.js` の最後のテスト）が通ることを確認する。新しい最適化の経路を足したら、その経路を通るテストも足す
-- **公開 API の追加・変更は、実装前に相談する。** 変更したら `src/index.d.ts`、`llms.txt`、`README.md` を同時に更新する
+- **公開 API の追加・変更は、実装前に相談する。** 変更したら `src/index.d.ts`、`llms.txt`（詳細は `llms/`）、`README.md` を同時に更新する
+- `llms.txt` と `llms/*.md` の ```` ```ts ```` ブロックはすべてテストでコンパイルと型検査をする。`bad=コード` はその診断が出ることを確かめる
 - ランタイムを増やす変更では `npm run size` の前後を報告する
 - ベンチマークの各実装（`bench/src/`）は、それぞれのフレームワークの定石で書く。vanji だけが有利になる書き方をしない。変えたら `check.mjs` で同じ DOM 結果になることを確認する

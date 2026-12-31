@@ -19,8 +19,11 @@ let owner = null;    // computation / scope that owns whatever is created right 
 let depth = 0;       // batch depth (a running computation counts as a batch)
 let queue = [];      // effects waiting to run
 let flushing = false;
+let running = null;  // computation the flush is working on (whose error it is)
+let catcher = null;  // set by errorBoundary() (src/error-boundary.js): (error, node) => true when a boundary took it
 
 // Node fields: f=fn, v=value, s=state, src=sources, obs=observers,
+// b on a computed: { e: error } when its function threw (readers throw it again), else null
 // e=kind (0 computed/scope, 1 internal effect, 2 user effect),
 // o=owned nodes, c=cleanups, p=parent owner, x=disposed, h/a/b=binding handler + args
 const make = (f, e, s) => ({ f, v: undefined, s, src: null, obs: null, e, o: null, c: null, p: owner, x: false, h: null, a: null, b: null });
@@ -66,6 +69,22 @@ const mark = (n, state) => {
   }
 };
 
+/** Throw `e` on its own, where nothing is waiting for it: reported as an uncaught error, never swallowed. */
+export const throwLater = e => {
+  setTimeout(() => {
+    throw e;
+  });
+};
+
+// one failing cleanup must not keep the others from running
+const cleanup = fn => {
+  try {
+    untrack(fn);
+  } catch (e) {
+    throwLater(e);
+  }
+};
+
 const clean = n => {
   let list = n.o, i;
   if (list !== null) {
@@ -75,8 +94,8 @@ const clean = n => {
   }
   if ((list = n.c) !== null) {
     n.c = null;
-    if (isArray(list)) for (i = 0; i < list.length; i++) list[i]();
-    else list();
+    if (isArray(list)) for (i = 0; i < list.length; i++) cleanup(list[i]);
+    else cleanup(list);
   }
   if ((list = n.src) !== null) {
     n.src = null;
@@ -93,28 +112,42 @@ export const dispose = n => {
   n.x = true;
 };
 
+const observersDirty = n => {
+  const obs = n.obs;
+  if (obs !== null) {
+    if (obs instanceof Set) for (const o of obs) o.s = DIRTY;
+    else obs.s = DIRTY;
+  }
+};
+
 const update = n => {
   clean(n);
   const po = observer, pw = owner;
   observer = owner = n;
   depth++;
+  let failed = false;
   try {
     const v = n.h !== null ? n.h(n) : n.f();
     if (n.e) {
       if (n.e === 2 && typeof v === 'function') n.c = push(n.c, v);
-    } else if (!Object.is(v, n.v)) {
+    } else if (n.b !== null || !Object.is(v, n.v)) {
       n.v = v;
-      const obs = n.obs;
-      if (obs !== null) {
-        if (obs instanceof Set) for (const o of obs) o.s = DIRTY;
-        else obs.s = DIRTY;
-      }
+      n.b = null;
+      observersDirty(n);
     }
+  } catch (e) {
+    if (n.e) {
+      failed = true;
+      throw e;
+    }
+    // a computed keeps its error: everyone who reads it gets it, not just the first
+    n.b = { e };
+    observersDirty(n);
   } finally {
     observer = po;
     owner = pw;
     n.s = CLEAN;
-    if (!--depth) flush();
+    if (!--depth) failed ? flushAfterError() : flush();
   }
 };
 
@@ -138,20 +171,46 @@ const refresh = n => {
 // Ancestors first: a parent that re-runs disposes its children, so they never run stale.
 const run = n => {
   if (n.p !== null) run(n.p);
-  if (n.s !== CLEAN) refresh(n);
+  if (n.s !== CLEAN) {
+    running = n;
+    refresh(n);
+  }
 };
 
 const flush = () => {
   if (flushing) return;
   flushing = true;
+  let errors = null;
   try {
     for (let i = 0; i < queue.length; i++) {
-      if (i > 1e5) throw new Error(DEV ? '[vanji] effect loop: an effect keeps writing to a signal that re-triggers it' : 'vanji: effect loop');
-      run(queue[i]);
+      if (i > 1e5) {
+        (errors ||= []).push(new Error(DEV ? '[vanji] effect loop: an effect keeps writing to a signal that re-triggers it' : 'vanji: effect loop'));
+        break;
+      }
+      // an effect that fails does not keep the others from running; its error is thrown at the end
+      try {
+        run(queue[i]);
+      } catch (e) {
+        if ((catcher === null || !catcher(e, running)) && !(errors ||= []).includes(e)) errors.push(e);
+      }
     }
   } finally {
     queue = [];
     flushing = false;
+    running = null;
+  }
+  if (errors !== null) {
+    for (let i = 1; i < errors.length; i++) throwLater(errors[i]);
+    throw errors[0];
+  }
+};
+
+// flush() while an error is on its way to the caller: an error of an effect must not replace it
+const flushAfterError = () => {
+  try {
+    flush();
+  } catch (e) {
+    throwLater(e);
   }
 };
 
@@ -190,10 +249,15 @@ export const signal = value => {
   return s;
 };
 
+const result = n => {
+  if (n.b !== null) throw n.b.e;
+  return n.v;
+};
+
 function cpeek() {
   const n = this.n;
   if (n.s) refresh(n);
-  return n.v;
+  return result(n);
 }
 
 /** Derived value. Lazy, cached, and only notifies when the result changes. */
@@ -202,7 +266,7 @@ export const computed = fn => {
   const get = () => {
     if (n.s) refresh(n);
     if (observer !== null) track(n);
-    return n.v;
+    return result(n);
   };
   get.n = n;
   get.peek = cpeek;
@@ -233,11 +297,15 @@ export const bind = (h, f, a, b) => {
 /** Group several writes; effects run once at the end. */
 export const batch = fn => {
   depth++;
+  let v;
   try {
-    return fn();
-  } finally {
-    if (!--depth) flush();
+    v = fn();
+  } catch (e) {
+    if (!--depth) flushAfterError();
+    throw e;
   }
+  if (!--depth) flush();
+  return v;
 };
 
 /** Read signals inside `fn` without subscribing to them. */
@@ -267,10 +335,37 @@ export const runIn = (n, fn, a, b) => {
   }
 };
 
+/** Internal: like runIn, but signals read by `fn` are tracked by whoever is running now. */
+export const own = (n, fn) => {
+  const pw = owner;
+  owner = n;
+  try {
+    return fn();
+  } finally {
+    owner = pw;
+  }
+};
+
+/** Internal: is a computation collecting dependencies right now? */
+export const isTracking = () => observer !== null;
+
+/** Internal: who owns what is created right now (null after an await, in an event handler, …). */
+export const currentOwner = () => owner;
+
+/** Internal: `fn(error, node)` is asked first when an effect or onMount callback fails. */
+export const setCatcher = fn => {
+  catcher = fn;
+};
+
 /** Create an ownership scope. `fn` receives `dispose`, which tears down everything created inside. */
 export const root = fn => {
   const n = scope();
-  return runIn(n, fn, () => dispose(n));
+  try {
+    return runIn(n, fn, () => dispose(n));
+  } catch (e) {
+    dispose(n); // the caller got no way to stop what was created before the failure
+    throw e;
+  }
 };
 
 /** Register `fn` to run when the current scope (component / effect / each row) is disposed or re-runs. */
@@ -282,6 +377,11 @@ export const onCleanup = fn => {
 export const onMount = fn => {
   const o = owner;
   queueMicrotask(() => {
-    if (o === null || !o.x) runIn(o, fn);
+    if (o !== null && o.x) return;
+    try {
+      runIn(o, fn);
+    } catch (e) {
+      if (catcher === null || !catcher(e, o)) throw e;
+    }
   });
 };

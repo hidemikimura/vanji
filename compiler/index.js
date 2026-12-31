@@ -8,15 +8,18 @@
 //
 // THE rule: a hole whose expression calls a function is reactive; anything else is set once.
 // Input must be plain JavaScript (run after TypeScript has been stripped).
-import { parse } from 'acorn';
 import MagicString from 'magic-string';
 import { walk } from './ast.js';
 import { createTemplateCompiler } from './template.js';
+import { lint, parseModule } from './lint.js';
+import { formatDiagnostic } from './diagnostics.js';
 
 export class CompileError extends Error {
-  constructor(message, { id, line, column, hint }) {
-    super(`[vanji] ${id}:${line}:${column} ${message}${hint ? `\n  hint: ${hint}` : ''}`);
+  constructor(message, { id, line, column, hint, code }) {
+    super(formatDiagnostic({ code, message, hint }, { id, line, column }));
     this.name = 'VanjiCompileError';
+    this.code = code;
+    this.reason = message;
     this.id = id;
     this.loc = { line, column };
     this.hint = hint;
@@ -26,7 +29,7 @@ export class CompileError extends Error {
 /**
  * @param {string} code  JavaScript module source
  * @param {{ id?: string, moduleName?: string, sourceMap?: boolean }} [options]
- * @returns {{ code: string, map: object | null, warnings: Array<{message: string, line: number, column: number}> } | null}
+ * @returns {{ code: string, map: object | null, warnings: Array<{code: string, message: string, hint: string, line: number, column: number}> } | null}
  *          null when the file has no html`` templates
  */
 export function compile(code, { id = 'unknown', moduleName = '@hidemikimura/vanji', sourceMap = true } = {}) {
@@ -34,9 +37,10 @@ export function compile(code, { id = 'unknown', moduleName = '@hidemikimura/vanj
 
   let ast;
   try {
-    ast = parse(code, { ecmaVersion: 'latest', sourceType: 'module', locations: true });
+    ast = parseModule(code);
   } catch (e) {
     throw new CompileError(`Cannot parse module: ${e.message}`, {
+      code: 'parse-error',
       id,
       line: e.loc ? e.loc.line : 0,
       column: e.loc ? e.loc.column : 0,
@@ -44,8 +48,8 @@ export function compile(code, { id = 'unknown', moduleName = '@hidemikimura/vanj
     });
   }
 
-  // --- local names of vanji's html / each / when / signal / computed ---
-  const names = { html: null, each: null, when: null }, signalFns = new Set();
+  // --- local names of vanji's html / each / when ---
+  const names = { html: null, each: null, when: null };
   let nsName = null;
   for (const n of ast.body) {
     if (n.type !== 'ImportDeclaration' || n.source.value !== moduleName) continue;
@@ -53,7 +57,6 @@ export function compile(code, { id = 'unknown', moduleName = '@hidemikimura/vanj
       if (s.type === 'ImportNamespaceSpecifier') nsName = s.local.name;
       else if (s.type === 'ImportSpecifier') {
         if (s.imported.name in names) names[s.imported.name] = s.local.name;
-        if (s.imported.name === 'signal' || s.imported.name === 'computed') signalFns.add(s.local.name);
       }
     }
   }
@@ -66,19 +69,17 @@ export function compile(code, { id = 'unknown', moduleName = '@hidemikimura/vanj
   const isEach = n => n.type === 'CallExpression' && refersTo(n.callee, 'each');
   const isWhen = n => n.type === 'CallExpression' && refersTo(n.callee, 'when');
 
-  const fail = (message, hint, { line, column }) => {
-    throw new CompileError(message, { id, line, column, hint });
+  const fail = (code, message, hint, { line, column }) => {
+    throw new CompileError(message, { id, line, column, hint, code });
   };
-
-  const warnings = [];
-  lintDetachedMethods(ast, signalFns, warnings);
 
   const templates = new Map(); // kind + html -> { name, html, kind }
   const helpers = new Set();
   const handled = new Set(); // each() / when() calls compiled in place
   const reads = new Map(); // identifier node -> getter call replacing it (the item / index of a live each() row)
+  const recreated = new Map(); // each() calls whose rows are created again -> with an index?
   const use = name => (helpers.add(name), `_$${name}`);
-  const { genTemplate } = createTemplateCompiler({ code, use, isHtmlTag, isEach, isWhen, templates, handled, reads, fail });
+  const { genTemplate } = createTemplateCompiler({ code, use, isHtmlTag, isEach, isWhen, templates, handled, reads, fail, recreated });
 
   const ms = new MagicString(code);
   const outermost = [];
@@ -95,6 +96,7 @@ export function compile(code, { id = 'unknown', moduleName = '@hidemikimura/vanj
     if ((isEach(n) || isWhen(n)) && !handled.has(n)) {
       const name = isEach(n) ? 'each' : 'when';
       fail(
+        'directive-position',
         `${name}() must be written directly in a template hole`,
         name === 'each'
           ? "Write html`<ul>${each(todos(), t => html`<li>${t.title}</li>`, { key: 'id' })}</ul>`."
@@ -115,41 +117,6 @@ export function compile(code, { id = 'unknown', moduleName = '@hidemikimura/vanj
   return {
     code: ms.toString(),
     map: sourceMap ? ms.generateMap({ source: id, hires: true, includeContent: true }) : null,
-    warnings,
+    warnings: lint(ast, { moduleName, recreated }),
   };
-}
-
-// lint: `s.set` / `s.update` passed around without its signal loses `this`
-function lintDetachedMethods(ast, signalFns, warnings) {
-  const signalVars = new Set();
-  walk(ast, n => {
-    if (
-      n.type === 'VariableDeclarator' &&
-      n.id.type === 'Identifier' &&
-      n.init &&
-      n.init.type === 'CallExpression' &&
-      n.init.callee.type === 'Identifier' &&
-      signalFns.has(n.init.callee.name)
-    )
-      signalVars.add(n.id.name);
-  });
-  const callees = new Set();
-  walk(ast, n => {
-    if (n.type === 'CallExpression') callees.add(n.callee);
-    else if (
-      n.type === 'MemberExpression' &&
-      !n.computed &&
-      !callees.has(n) &&
-      n.object.type === 'Identifier' &&
-      signalVars.has(n.object.name) &&
-      /^(set|update|peek)$/.test(n.property.name)
-    )
-      warnings.push({
-        message:
-          `\`${n.object.name}.${n.property.name}\` is passed without being called, which detaches it from its signal and throws at runtime. ` +
-          `Wrap it: v => ${n.object.name}.${n.property.name}(v).`,
-        line: n.loc.start.line,
-        column: n.loc.start.column,
-      });
-  });
 }

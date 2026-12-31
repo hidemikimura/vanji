@@ -66,6 +66,7 @@ export const list = (parent, marker, items, spec) => {
   const keyOf = k == null ? v => v : typeof k === 'function' ? k : v => v[k];
   const map = new Map(); // key -> row
   let recs = [], stamp = 0; // recs[i].v is the item the row shows (no copy of the previous array)
+  let mid = null; // rows of an update that is not finished
 
   const fresh = (item, i) => create(make(), item, i);
   const refresh = (r, item, i) => {
@@ -102,7 +103,6 @@ export const list = (parent, marker, items, spec) => {
         map.set(keyOf(items[i]), r);
         parent.insertBefore(r.el, marker);
       }
-      if (map.size !== n) duplicate(items);
       return;
     }
     // 1. unchanged (same key) head and tail; replaced items are patched in place
@@ -121,7 +121,7 @@ export const list = (parent, marker, items, spec) => {
       if (a !== b || (ix && ne !== oe)) refresh(recs[oe], a, ne);
     }
     if (ns === ne && os === oe) return;
-    const mid = new Array(ne - ns);
+    mid = new Array(ne - ns);
     const after = oe < pn ? recs[oe].el : marker;
     if (os === oe) {
       // only insertions
@@ -198,7 +198,25 @@ export const list = (parent, marker, items, spec) => {
       }
     }
     recs = recs.slice(0, ns).concat(mid, recs.slice(oe));
-    if (map.size !== n) duplicate(items);
+    mid = null;
+  };
+
+  // A row that fails leaves the list half changed: start from nothing at the next update, and let no row
+  // that is not in `recs` yet stay subscribed.
+  const abandon = () => {
+    for (const r of recs.concat(mid || [])) if (r) drop(r);
+    map.clear();
+    recs = [];
+    mid = null;
+  };
+  const show = items => {
+    try {
+      update(items);
+    } catch (e) {
+      abandon();
+      throw e;
+    }
+    if (map.size !== items.length) duplicate(items);
   };
 
   const duplicate = items => {
@@ -216,7 +234,7 @@ export const list = (parent, marker, items, spec) => {
 
   render(() => {
     const v = items();
-    untrack(update, isArray(v) ? v : v == null ? [] : [...v]);
+    untrack(show, isArray(v) ? v : v == null ? [] : [...v]);
   });
 
   // `sig() === row.key` holes: one subscription for the list, only the old and new rows are patched
@@ -276,5 +294,10 @@ export const list = (parent, marker, items, spec) => {
 /** Run `fn` in a new scope stored on row `r` (holes of a row that call functions). */
 export const rowScope = (r, fn) => {
   r.s = scope();
-  runIn(r.s, fn);
+  try {
+    runIn(r.s, fn);
+  } catch (e) {
+    dispose(r.s); // the row is not in the list yet: nobody else would
+    throw e;
+  }
 };
