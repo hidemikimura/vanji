@@ -17,7 +17,8 @@ const read = path => readFileSync(new URL(path, root), 'utf8');
 const DETAILS = readdirSync(new URL('llms/', root)).map(f => `llms/${f}`);
 const DOCS = ['llms.txt', 'skills/vanji/SKILL.md', ...DETAILS];
 const API = Object.keys(await import('../src/index.js'));
-const PRELUDE = `import { ${API.join(', ')} } from '@hidemikimura/vanji';`;
+const APP_API = Object.keys(await import('../src/app.js'));
+const PRELUDE = `import { ${API.join(', ')} } from '@hidemikimura/vanji'; import { ${APP_API.join(', ')} } from '@hidemikimura/vanji/app';`;
 
 const blocks = DOCS.flatMap(file =>
   [...read(file).matchAll(/^```ts *(.*)\n([\s\S]*?)^```/gm)].map(m => ({
@@ -69,6 +70,7 @@ test('the correct examples and the recipes type-check in strict mode', () => {
   const dir = fileURLToPath(new URL('test/', root));
   const files = new Map(blocks.filter(b => !b.bad).map(b => [`${dir}${b.name.replace(/\W/g, '_')}.ts`, b.source]));
   for (const f of readdirSync(new URL('recipes/', root))) files.set(fileURLToPath(new URL(`recipes/${f}`, root)), read(`recipes/${f}`));
+  files.set(`${dir}about.ts`, 'export const About = (name: string) => name;'); // what the lazy() example imports
   assert.deepEqual(typeErrors(files), []);
 });
 
@@ -81,9 +83,11 @@ test('every diagnostic code is documented, and every documented code exists', ()
 });
 
 test('the API list in llms.txt is the real one', () => {
-  const list = /## Public API \((\d+) exports[^\n]*\n([\s\S]*?)\n## /.exec(read('llms.txt'));
-  assert.equal(Number(list[1]), API.length);
-  assert.deepEqual([...list[2].matchAll(/^ {4}(\w+)/gm)].map(m => m[1]).sort(), [...API].sort());
+  for (const [title, api] of [['Public API', API], ['Application helpers', APP_API]]) {
+    const list = new RegExp(`## ${title} \\((\\d+) exports[^\\n]*\\n([\\s\\S]*?)\\n## `).exec(read('llms.txt'));
+    assert.equal(Number(list[1]), api.length);
+    assert.deepEqual([...list[2].matchAll(/^ {4}(\w+)/gm)].map(m => m[1]).sort(), [...api].sort());
+  }
 });
 
 test('files named in the documentation exist and are published', () => {
@@ -93,7 +97,28 @@ test('files named in the documentation exist and are published', () => {
       assert.ok(existsSync(new URL(path, root)), `${doc}: ${path}`);
       assert.ok(packed.has(path), `${path} is not in the package`);
     }
-  for (const f of [...DOCS, 'src/index.d.ts', 'compiler/lint.js']) assert.ok(packed.has(f), `${f} is not in the package`);
+  for (const f of [...DOCS, 'src/index.d.ts', 'src/app.js', 'src/app.d.ts', 'compiler/lint.js']) assert.ok(packed.has(f), `${f} is not in the package`);
   // and every detail file and recipe can be found from the start page
   for (const f of [...DETAILS, ...readdirSync(new URL('recipes/', root)).map(f => `recipes/${f}`)]) assert.ok(read('llms.txt').includes(f), `llms.txt does not mention ${f}`);
+});
+
+test('the types of the helpers reject the usual mistakes', () => {
+  const dir = fileURLToPath(new URL('test/', root));
+  const line = {
+    'resource(1, async () => 1);': 1, // a value instead of a function
+    'resource(() => id(), async (k: string) => k);': 1, // wrong key type
+    'resource(() => id(), async k => k.toFixed()).data().length;': 1, // may be undefined
+    'provide(Num, "x", () => null);': 1, // wrong value
+    'provide(Num, 1, "child");': 1, // not a function
+    'const s: string = inject(Num);': 1,
+    'errorBoundary(() => null, {});': 1, // no fallback
+    'Lazy(1);': 1, // the component takes a string
+    'resource(() => id(), async k => k.toFixed()).data()?.length;': 0, // null is taken out of the key
+    'provide(Num, 1, () => Lazy("x"));': 0,
+    'provide(Get, id, () => null);': 0, // a signal for a getter
+  };
+  const head = "import { signal } from '@hidemikimura/vanji'; import { resource, context, provide, inject, errorBoundary, lazy } from '@hidemikimura/vanji/app'; const id = signal<number | null>(1); const Num = context<number>('Num'); const Get = context<() => number | null>('Get'); const Lazy = lazy(async () => (s: string) => s); ";
+  const files = new Map(Object.keys(line).map((code, i) => [`${dir}case${i}.ts`, head + code]));
+  const errors = typeErrors(files);
+  Object.entries(line).forEach(([code, n], i) => assert.equal(errors.some(e => e.includes(`case${i}.ts`)), !!n, `${code} ${errors.filter(e => e.includes(`case${i}.ts`))}`));
 });

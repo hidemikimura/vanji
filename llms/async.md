@@ -1,11 +1,15 @@
 # Async work, lifecycle and cleanup
 
 Copy from the recipes, they are tested with responses in the wrong order and after removal:
-recipes/search.ts (load), recipes/save-form.ts (save), recipes/tenant-switch.ts (reset).
+recipes/search.ts and recipes/admin-app.ts (load), recipes/save-form.ts (save), recipes/tenant-switch.ts (reset).
 
-## Loading data that depends on a signal
+## Loading data
 
-An effect that reads the parameters synchronously, starts an async function, and returns the abort:
+Use `resource()` from '@hidemikimura/vanji/app': it loads for a key, cancels, ignores late answers, and has the
+states. See app.md, and recipes/search.ts for a complete example.
+
+By hand (a stream, a socket, an API that is not "one answer per key"): an effect that reads the parameters
+synchronously, starts an async function, and returns the abort:
 
 ```ts
 const userId = signal(1);
@@ -38,11 +42,6 @@ const data = signal(null);
 effect(async () => { data.set(await fetch(`/api/${id()}`).then(r => r.json())); });
 ```
 
-## States
-
-Keep one signal with a status, not several booleans that can contradict each other: `loading`, `success`, `error`.
-Empty is success with no items, and needs its own text. Every error needs a way to continue (a retry button).
-
 ## Saving
 
 In the submit handler: return if a save is running (a disabled button alone does not stop a second submit event),
@@ -52,7 +51,8 @@ not happen twice, the server has to guarantee that.
 
 ## Resetting a screen (tenant, account, record)
 
-Pass the VALUE of the id to a component: `${TenantScreen(tenantId())}`. The component is created again when the id
+A resource drops its data by itself when its key changes. For everything else on the screen (selection, edits), pass the
+VALUE of the id to a component: `${TenantScreen(tenantId())}`. The component is created again when the id
 changes; its signals start fresh and its onCleanup aborts the old requests. Keep all per-tenant state inside it.
 This resets the browser's screen only. Which data a user may see is decided by the server on every request.
 

@@ -21,11 +21,13 @@ the last column says how to express that it was.
 | `computed-not-writable` | `total.set(…)` on a computed | certain | - |
 | `effect-derives-signal` | an effect that only writes a signal nothing else writes | likely | - |
 | `async-reactive-function` | an async function given to effect() / computed() | likely | - |
-| `cleanup-after-await` | onCleanup() after an await | certain | - |
+| `cleanup-after-await` | onCleanup(), resource() or inject() after an await | certain | - |
+| `component-not-called` | `provide(C, value, Screen)`, `errorBoundary(Screen, …)` instead of `() => Screen()` | certain | - |
+| `created-in-function` | context() or lazy() called inside a component | likely | - |
 | `each-row-snapshot` | a row component that gets the item (or index) by value | likely | `Row(untrack(() => item))` when items are never replaced |
 | `each-row-recreated` | rows that are created again when their item is replaced | likely | leave out the key: each new object is a new row, as intended |
 
-Examples of each, wrong and right: reactivity.md, lists.md, async.md.
+Examples of each, wrong and right: reactivity.md, lists.md, async.md, app.md.
 
 ## What the warnings cannot see
 
@@ -33,6 +35,7 @@ The compiler looks at one module at a time, without types, and stays silent when
 yourself (and test the behaviour):
 
 - Signals from another file, from props, or in an object (`store.todos().push(x)`, `props.user()`).
+- Arguments that go stale in a when() branch: `when(open(), Card(id()))` is created only when `open()` flips. Pass a getter.
 - A snapshot handed to a function or component: `Card(format(count()))` before the template.
 - Mutation in a function that gets the array as an argument, or of a value whose type is not visible.
 - Whether an index, a key or a dependency is the right one; whether late responses are handled.
@@ -47,7 +50,7 @@ yourself (and test the behaviour):
 | `event-modifier` | call e.preventDefault() etc. in the handler |
 | `directive-position` | write each() / when() directly in a hole, between tags |
 | `each-arguments`, `when-arguments` | `each(items(), row, { key })`, `when(cond, yes, no?)` |
-| `await-in-hole` | load into a signal: async.md |
+| `await-in-hole` | load with resource(): app.md |
 | `svg-html-mixed`, `hole-in-template-element`, `invalid-escape` | see the message |
 | `parse-error` | the plugin must see plain JavaScript; keep it after TypeScript / JSX transforms |
 

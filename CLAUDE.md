@@ -35,6 +35,7 @@ src/internal.js     コンパイル済みコードが import するヘルパー�
 src/dev.js          開発フラグ `DEV`（本番ビルドではプラグインが各ランタイムファイルの `DEV` を `false` に書き換える）
 src/index.js        公開 API（12 個。html / each / when はコンパイルで消える目印）
 src/index.d.ts      型定義
+src/app.js          任意の補助機能の入口 `@hidemikimura/vanji/app`（resource.js / context.js / error-boundary.js / lazy.js、共通の parts.js、型は app.d.ts）
 compiler/index.js   入口（import の解決、each / when の置き場所チェック、出力）
 compiler/lint.js    警告のルール（lint-values.js: 値とシグナルの追跡、scope.js: 名前の解決）
 compiler/diagnostics.js  エラー・警告の文字列の形
@@ -45,7 +46,7 @@ compiler/ast.js     AST の共通処理（walk、hasCall など）
 compiler/parse-html.js  テンプレート用の厳格な HTML パーサ
 compiler/vite.js    Vite / Rollup プラグイン
 llms.txt            AI 向け仕様の入口。API 一覧とどれを読むかの案内（API を変えたら必ず更新）
-llms/*.md           詳細（reactivity / lists / async / templates / diagnostics）
+llms/*.md           詳細（reactivity / lists / app / async / templates / diagnostics）
 recipes/*.ts        動作検証済みのサンプル。文書にはコードを写さず、ここを参照する
 skills/vanji/       利用者向けの Claude Code skill（SKILL.md のみ。作業の進め方だけを書き、仕様は llms.txt に任せる。パッケージに同梱）
 docs/design-v2.md   v2 の設計の記録
@@ -115,6 +116,22 @@ npm run build         # llms.txt・llms/・recipes/ を public/ にコピーし�
 - `when(cond, yes, no)` と汎用 `each(list, row, opts)` は、コンパイラが引数を関数に包んで呼ぶ（`() => (式)`）。`resolve()` で関数を外すので、旧形式（関数を渡す）でも動く
 - `template(html, kind)` の `kind`: 1 = ルートが複数（DocumentFragment を返す）、2 = SVG 断片、4 = カスタム要素を含む（`importNode` を使う）
 
+### エラーの伝播（signals.js、2026-12-31 に変更）
+
+- `flush` は、失敗したエフェクトがあっても残りを実行する。最後に最初のエラーを投げ（`set()` の呼び出し元に届く）、2 つ目以降は `throwLater`（`setTimeout`）で未捕捉エラーとして報告する
+- `computed` のエラーはノードの `b` に `{ e }` で持ち、読むたびに投げる。クリーンアップのエラーは 1 つずつ `throwLater`
+- `catcher`（`errorBoundary()` が最初に呼ばれたときに設定）: エフェクトと onMount のエラーを、投げる前に渡す。`running` は失敗したノード
+- リストは、行の作成・更新で例外が出たら全行を破棄して空の状態に戻す（`abandon` / `show`）。作りかけの行のスコープを残さないため。`rowScope` は自分のスコープを破棄してから投げ直す
+
+### app.js（任意の補助機能）
+
+- コアからは import しない。使わないアプリに入らないことは `test/vite.test.js` で確かめている
+- **resource**: `data()` などは「現在のキー」と「最後の応答（どのキーのものか）」から computed で導く。エフェクトで消す方式だと、エフェクトの順序によって新しいキーと古いデータが同時に見えるため。キーは変わるたびに別オブジェクト（`cell`）なので、A → B → A でも古い応答は使わない
+- **context**: スコープノードの `a` にコンテキスト、`b` に値を置き、`inject` は `p` をさかのぼる。グローバルな状態はない。`provide` の子は関数（引数は先に評価されるため）。`own()` で観測者はそのまま、所有者だけを変えるので、関数の中の `Card(id())` は穴に直接書いたのと同じように追跡される
+- **errorBoundary**: 内容・代替表示・表示中のものの 3 つの computed。直下の穴（部品）は境界の中（`shown`）で読む。外の穴に読ませると、そのエラーが境界を素通りするため。返り値を配列 `[shown]` にするのは、関数のまま返すと穴ごと再実行されるため
+- **lazy** は resource の上に作っている。`failed` がなければエラーを投げ、境界に任せる
+- 見送ったもの: キャッシュ、自動リトライ、楽観的更新、イベント・Promise のエラーの自動捕捉（理由と代替は `llms/app.md`）
+
 ### compiler
 
 - `html` テンプレートを「テンプレート複製 + `firstChild` / `nextSibling` での直接参照 + バインディング」の IIFE に変換する
@@ -171,7 +188,7 @@ npm run build         # llms.txt・llms/・recipes/ を public/ にコピーし�
 この回の 1,000 行追加の素の JS（1.91ms）と 1,000 行クリアの vanji（1.83ms）は前回（1.53ms・1.47ms）より遅く出た。処理は変えていないのでぶれと考えている（原因未特定）。
 v2 で、重い操作は素の JS・thane とほぼ同じになった（v1 は 1.1〜1.8 倍）。10 行おきの更新は v2 で一度 1.89〜2.00 倍（v1 は 1.67〜1.88 倍）になったが、テキストノードを行に持つ変更（2026-12、0.1.1）で 1.33〜1.63 倍になった（同じ回の thane 1.56〜1.67 倍）。`micro.mjs`（400 回繰り返し）では 1.36〜1.41 → 1.14〜1.22 倍（thane 1.14〜1.21 倍）。内訳（`profile-rep.mjs`）では、100 行の書き換えで `text()` 約 37µs と `u` 約 6µs に対し、thane の行更新は約 33µs だった。`text()` の検査（nodeType・nextSibling）を外しても変わらず、効いたのは要素パス（`firstElementChild` など）をたどらないこと。選択だけのバインディングを `u` から外す変更と、前回の配列（`prev`）をやめる変更は、単独ではぶれの範囲だった（メモリと確保が減るので残した）。表の 1 行削除（3.33〜3.67 倍）は、`micro.mjs` では変更前と差がなく（26.8 → 28.1µs、ページごとの値は重なる。`prev` に戻しても 28.4µs）、素の JS の値が 5µs 刻みで 0.020 → 0.015ms になったことによる。1 行削除は一度 3.67〜4.33 倍に悪化したが、`list.js` の先頭・末尾の比較で同一オブジェクトをループ内で判定し、関数呼び出しを減らして 2.75〜3.33 倍に戻した（thane 2.25〜3.00 倍）。ベンチマークの vanji の更新コードは thane と同じ書き方（`slice()` して 10 件おきに置き換え）にそろえた（効果はぶれの範囲）。
 メモリ（JS ヒープ + Blink ヒープの増分、10,000 行）: 素の JS 72,458KB / thane 72,559KB / vanji 72,757KB / Solid 81,625KB / Svelte 84,107KB / lit-html 89,406KB。JS ヒープは vanji 1,996KB（v1 は 6,840KB、テキストノードを持つ前は 1,951KB）、thane 1,788KB。10,000 行の vanji は 3 回のうち 1 回が約 +580KB ずれた（原因未特定）。
-ランタイムサイズ（gzip、本番ビルド）: 全体 3,905B、典型的なアプリ（リストの高速な経路を含む）3,651B、カウンター 2,074B。開発ビルドは全体 4,210B（長いエラーメッセージと検査を含む）。
+ランタイムサイズ（gzip、本番ビルド）: 全体 4,182B、典型的なアプリ（リストの高速な経路を含む）3,890B、カウンター 2,267B。開発ビルドは全体 4,492B（長いエラーメッセージと検査を含む）。
 
 ## 次の作業（上から順に）
 

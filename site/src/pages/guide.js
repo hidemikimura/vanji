@@ -11,6 +11,7 @@ import lists from '../samples/lists.txt?raw';
 import conditionals from '../samples/conditionals.txt?raw';
 import forms from '../samples/forms.txt?raw';
 import lifecycle from '../samples/lifecycle.txt?raw';
+import app from '../samples/app.txt?raw';
 
 const SECTIONS = [
   ['setup', { en: 'Setup', ja: '導入' }],
@@ -21,6 +22,7 @@ const SECTIONS = [
   ['conditionals', { en: 'Conditionals', ja: '条件分岐' }],
   ['forms', { en: 'Events and forms', ja: 'イベントとフォーム' }],
   ['lifecycle', { en: 'Lifecycle and other libraries', ja: 'ライフサイクルと外部ライブラリ' }],
+  ['app', { en: 'Helpers for applications', ja: 'アプリ向けの補助機能' }],
   ['build', { en: 'Production builds', ja: '本番ビルド' }],
   ['limits', { en: 'Good to know', ja: '知っておくこと' }],
 ];
@@ -123,21 +125,31 @@ export const Guide = () => html`<article class="guide">
     ${Code(lifecycle, 'editor.js')}
   </section>
 
-  <section id="build">
+  <section id="app">
     <h2>${t(SECTIONS[8][1])}</h2>
     <p>${t({
-      en: 'In a production build (vite build) the plugin removes the development-only code: the long error messages and some checks. The runtime is then about 3.9 KB gzipped (2.1 KB for a counter). Pass vanji({ dev: true }) or { dev: false } to choose explicitly.',
-      ja: '本番ビルド（vite build）では、プラグインが開発時だけのコード（長いエラーメッセージと一部の検査）を取り除きます。ランタイムは gzip で約 3.9 KB（カウンターなら 2.1 KB）です。vanji({ dev: true }) / { dev: false } で明示もできます。',
+      en: 'Optional, from @hidemikimura/vanji/app: load data for a key without races (resource), pass values down the tree (context, provide, inject), contain a failure (errorBoundary), and load code on demand (lazy). What you do not import is not in your bundle. Access control stays on the server.',
+      ja: '@hidemikimura/vanji/app から使う任意の機能です。応答の順序に左右されないデータ取得（resource）、配下への値の受け渡し（context・provide・inject）、失敗した範囲だけの代替表示（errorBoundary）、必要になってからのコード読み込み（lazy）があります。import しないものはバンドルに入りません。アクセス制御はサーバー側で行ってください。',
+    })}</p>
+    ${Code(app, 'app.js')}
+    <p>${t({ en: 'Details and rules: ', ja: '詳しい仕様: ' })}<a href="llms/app.md">llms/app.md</a></p>
+  </section>
+
+  <section id="build">
+    <h2>${t(SECTIONS[9][1])}</h2>
+    <p>${t({
+      en: 'In a production build (vite build) the plugin removes the development-only code: the long error messages and some checks. The runtime is then about 4.2 KB gzipped (2.3 KB for a counter). Pass vanji({ dev: true }) or { dev: false } to choose explicitly.',
+      ja: '本番ビルド（vite build）では、プラグインが開発時だけのコード（長いエラーメッセージと一部の検査）を取り除きます。ランタイムは gzip で約 4.2 KB（カウンターなら 2.3 KB）です。vanji({ dev: true }) / { dev: false } で明示もできます。',
     })}</p>
   </section>
 
   <section id="limits">
-    <h2>${t(SECTIONS[9][1])}</h2>
+    <h2>${t(SECTIONS[10][1])}</h2>
     <ul>
       <li>${t({ en: 'A template whose root has a hole returns an array: use it in a hole, each, when or mount.', ja: '直下に穴があるテンプレートは配列を返します。穴・each・when・mount の中で使います。' })}</li>
-      <li>${t({ en: 'No await inside a hole: load data in onMount or an effect and render a signal.', ja: '穴の中で await は使えません。データは onMount や effect で読み込み、シグナルを描きます。' })}</li>
+      <li>${t({ en: 'No await inside a hole: load data with resource() and render its signals.', ja: '穴の中で await は使えません。データは resource() で読み込み、そのシグナルを描きます。' })}</li>
       <li>${t({ en: 'The compiler rejects HTML that browsers would rewrite: close every element and put <tr> inside <tbody>.', ja: 'ブラウザが書き換える HTML はコンパイルエラーになります。要素は必ず閉じ、<tr> は <tbody> の中に書きます。' })}</li>
-      <li>${t({ en: 'Not included: JSX, a router, context, server rendering, custom elements.', ja: '含まれないもの: JSX、ルーター、コンテキスト、サーバーレンダリング、カスタム要素。' })}</li>
+      <li>${t({ en: 'Not included: JSX, a router, server rendering, custom elements.', ja: '含まれないもの: JSX、ルーター、サーバーレンダリング、カスタム要素。' })}</li>
     </ul>
     <p>${t({ en: 'The reference starts here: ', ja: '仕様の入口はこちらです: ' })}<a href="llms.txt">llms.txt</a></p>
   </section>

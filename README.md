@@ -2,10 +2,10 @@
 
 `html` テンプレート + シグナル + 事前コンパイルの、超軽量 UI フレームワーク。
 
-- **AI が扱いやすい**: ルールは「シグナルを読む式（関数呼び出しを含む式）はリアクティブ」の 1 つだけ。公開 API は 12 個。誤りはコンパイル時に、診断コード・元のファイルの位置・修正案つきで報告。仕様は `llms.txt` を入口に、詳細（`llms/`）と動作検証済みのサンプル（`recipes/`）を同梱
+- **AI が扱いやすい**: ルールは「シグナルを読む式（関数呼び出しを含む式）はリアクティブ」の 1 つだけ。公開 API は 12 個（ほかに、任意で使うアプリ向けの補助機能が 6 個）。誤りはコンパイル時に、診断コード・元のファイルの位置・修正案つきで報告。仕様は `llms.txt` を入口に、詳細（`llms/`）と動作検証済みのサンプル（`recipes/`）を同梱
 - **ビルド必須**: `html` テンプレートはビルド時に「テンプレート複製 + ノード直接参照 + バインディング」へ変換される。実行時のテンプレート解析なし
 - **リストはコンパイラが専用コードにする**: 行ごとのリアクティブなノードやクロージャを作らず、行ごとに前回値のメモだけを持つ（thane を参考にした方式）
-- **軽量**: ランタイムは本番ビルドで gzip 約 3.9KB（リスト付きの典型的なアプリで約 3.7KB、カウンター程度なら約 2.1KB）。開発時だけの長いエラーメッセージと検査は、本番ビルドで自動的に取り除かれる（`npm run size` で計測）
+- **軽量**: ランタイムは本番ビルドで gzip 約 4.2KB（リスト付きの典型的なアプリで約 3.9KB、カウンター程度なら約 2.3KB）。開発時だけの長いエラーメッセージと検査は、本番ビルドで自動的に取り除かれる（`npm run size` で計測）
 - 対象外: Lit 互換、SSR / ハイドレーション、Custom Elements
 
 > 名前は「vanilla JS」から（素の JS に近い速さと軽さを目指す）。旧名は hayate（仮称）。
@@ -113,6 +113,19 @@ html`<ul>${each(todos(), t => html`
 | `mount(Component, el)` | 描画。アンマウント関数を返す |
 
 状態はイミュータブルに更新します（`list.update(l => [...l, x])`）。
+
+### アプリ向けの補助機能（任意）
+
+管理画面などで繰り返し必要になる処理は `@hidemikimura/vanji/app` にあります。import したものだけがバンドルに入ります（4 つすべてで gzip 約 1.5KB）。詳しい仕様は [llms/app.md](llms/app.md)、4 つを組み合わせた例は [recipes/admin-app.ts](recipes/admin-app.ts)。
+
+| 関数 | 説明 |
+| --- | --- |
+| `resource(key, load, { enabled, keepData })` | キーが変わるたびにデータを取得。`data()` / `status()` / `error()` / `refetch()`。キーが変わると古いデータは同時に消え、遅れて届いた応答は反映しない |
+| `context(name)` / `provide(C, value, () => Child())` / `inject(C)` | コンポーネントの配下へ値を渡す |
+| `errorBoundary(() => Child(), { fallback, onError })` | 失敗した範囲だけを代替表示に切り替え、`reset()` で作り直す。イベントハンドラと Promise のエラーは対象外 |
+| `lazy(() => import('./x').then(m => m.X), { loading, failed })` | 表示するときにコードを読み込むコンポーネント |
+
+テナントや権限をブラウザ側で扱っても、サーバー側の認可の代わりにはなりません。
 
 ## コンパイル結果の例
 
@@ -242,6 +255,7 @@ src/signals.js      リアクティブコア
 src/dom.js          DOM ランタイム（template / insert / 汎用 each / when / mount）
 src/list.js         リストの高速な経路（コンパイラが行テンプレートから作る仕様で動く）
 src/internal.js     コンパイル済みコードが使うヘルパー（非公開 API）
+src/app.js          アプリ向けの補助機能（resource / context / error-boundary / lazy）
 src/dev.js          開発フラグ（本番ビルドではプラグインが false にする）
 compiler/           コンパイラ（index / template / list / ast）、警告（lint）と Vite / Rollup プラグイン
 llms.txt            AI 向け仕様の入口（llms/ に詳細）

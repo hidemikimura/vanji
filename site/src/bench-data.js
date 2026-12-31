@@ -36,6 +36,6 @@ export const LIGHT = [
 export const MEMORY = { vanilla: 72458, thane: 72559, vanji: 72757, solid: 81625, svelte: 84107, lit: 89406 };
 
 /** Runtime size, production build, gzip (bytes). */
-export const SIZE = { everything: 3905, typical: 3651, counter: 2074 };
+export const SIZE = { everything: 4182, typical: 3890, counter: 2267 };
 
 export const ratio = (op, impl) => op.ms[impl] / op.ms.vanilla;

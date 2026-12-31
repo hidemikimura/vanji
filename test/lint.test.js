@@ -6,8 +6,9 @@ import { compile } from '../compiler/index.js';
 import { lintModule } from '../compiler/lint.js';
 
 const IMPORT = "import { html, signal, computed, effect, untrack, each, when, mount, onMount, onCleanup } from '@hidemikimura/vanji';\n";
+const APP = "import { resource, context, provide, inject, errorBoundary, lazy } from '@hidemikimura/vanji/app';\n";
 const STATE = 'const n = signal(0), open = signal(false), list = signal([{ id: 1, t: "a" }]), total = computed(() => n() + 1);\n';
-const warnings = body => compile(`${IMPORT}${STATE}${body}\nhtml\`<i></i>\`;`).warnings;
+const warnings = body => compile(`${IMPORT}${APP}${STATE}${body}\nhtml\`<i></i>\`;`).warnings;
 const codes = body => warnings(body).map(w => w.code);
 const cases = (title, expected, bodies) =>
   test(title, () => {
@@ -17,7 +18,7 @@ const cases = (title, expected, bodies) =>
 test('a warning has a code, a position, the cause and a hint', () => {
   const [w] = warnings('list().push(1);');
   assert.equal(w.code, 'signal-mutated');
-  assert.deepEqual([w.line, w.column], [3, 0]);
+  assert.deepEqual([w.line, w.column], [4, 0]);
   assert.match(w.message, /`list` in place/);
   assert.match(w.hint, /list\.update\(/);
 });
@@ -170,3 +171,40 @@ test('modules without templates are checked, other modules are not', () => {
   assert.deepEqual(lintModule("import { signal } from 'other'; const s = signal([]); s().push(1); '@hidemikimura/vanji';"), []);
   assert.deepEqual(lintModule('const x: number = 1; // @hidemikimura/vanji'), []);
 });
+
+const RES = 'const r = resource(() => n(), id => load(id)); ';
+cases('resource values are signals: snapshots, branches, detached and unwritable use', ['signal-snapshot'], [
+  `const A = () => { ${RES} const x = r.data() ?? []; return html\`<ul>\${each(x, i => html\`<li>\${i.t}</li>\`)}</ul>\`; };`.replace(' ?? []', ''),
+  'const A = () => { const { data } = resource(() => 1, load); const x = data(); return html`<p>${x}</p>`; };',
+]);
+cases('resource: a component that returns by status', ['component-conditional-return'], [
+  `const A = () => { ${RES} if (r.status() === 'loading') return html\`<p>…</p>\`; return html\`<b></b>\`; };`,
+  'const A = () => { const { status } = resource(() => 1, load); return status() === "error" ? html`<i></i>` : html`<b></b>`; };',
+]);
+cases('resource: used as a value', ['signal-not-called'], ['const { data } = resource(() => 1, load); if (!data) stop();']);
+cases('resource: correct use is left alone', [], [
+  `const A = () => { ${RES} const list = () => (r.status() === 'ready' ? r.data().map(i => html\`<li>\${i.t}</li>\`) : ''); return html\`<ul>\${list()}</ul>\`; };`,
+  'const { refetch, data: users } = resource(() => 1, load); html`<button @click=${refetch}>${users()}</button>`;',
+  'const A = () => { const r = other(); const x = r.data(); return html`<p>${x}</p>`; };',
+  'const A = () => { const s = resource(n, load); const x = s.data.peek(); return html`<p>${x}</p>`; };',
+]);
+cases('resource / inject after an await', ['cleanup-after-await'], ['const A = async () => { await 1; const r = resource(() => 1, load); };', 'const A = async () => { await 1; inject(C); };']);
+cases('component-not-called', ['component-not-called'], ['html`<p>${provide(C, 1, Screen)}</p>`;', 'html`<p>${errorBoundary(Screen, { fallback })}</p>`;']);
+cases('component-not-called: left alone', [], ['html`<p>${provide(C, 1, () => Screen())}</p>`;', 'const P = children => html`<p>${provide(C, 1, children)}</p>`;']);
+cases('created-in-function', ['created-in-function'], ['const A = () => { const C = context("C"); return html`<p></p>`; };', 'const A = () => { const B = lazy(() => import("./b")); return html`<p>${B()}</p>`; };']);
+cases('created at module level', [], ['const C = context("C"), B = lazy(() => import("./b"));']);
+
+test('a module that only uses the helpers is checked', () => {
+  assert.deepEqual(lintModule("import { context } from '@hidemikimura/vanji/app'; export const F = () => context('C');").map(w => w.code), ['created-in-function']);
+});
+
+cases('each-row-snapshot: looks through errorBoundary() and provide()', ['each-row-snapshot'], [
+  'html`<ul>${each(list(), r => errorBoundary(() => Row(r), { fallback }), { key: "id" })}</ul>`;',
+  'html`<ul>${each(list(), r => provide(C, 1, () => errorBoundary(() => Row(r.t), { fallback })), { key: "id" })}</ul>`;',
+]);
+cases('helpers in rows and factories that are correct', [], [
+  'html`<ul>${each(list(), r => errorBoundary(() => Row(() => r), { fallback }), { key: "id" })}</ul>`;',
+  'html`<ul>${each(list(), r => html`<li>${errorBoundary(() => Row(r), { fallback })}</li>`, { key: "id" })}</ul>`;',
+  'const page = load => lazy(load, { loading: Spinner }); const createStore = name => { const C = context(name); return () => inject(C); };',
+  'mount(() => provide(C, 1, App), document.body);',
+]);

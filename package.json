@@ -24,6 +24,10 @@
       "types": "./src/index.d.ts",
       "default": "./src/index.js"
     },
+    "./app": {
+      "types": "./src/app.d.ts",
+      "default": "./src/app.js"
+    },
     "./vite": {
       "types": "./compiler/vite.d.ts",
       "default": "./compiler/vite.js"

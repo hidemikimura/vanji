@@ -13,6 +13,12 @@ const ARITHMETIC = /^(\+|-|\*|\/|%|\*\*|<|>|<=|>=)$/;
 const EQUALITY = /^[!=]==?$/;
 const BRANCH = /^(IfStatement|SwitchStatement|ConditionalExpression|LogicalExpression|ForStatement|ForInStatement|ForOfStatement|WhileStatement|CatchClause)$/;
 const EVENT_OR_REF = /\s(@[^\s=]+|ref)\s*=\s*$/;
+// what goes wrong, and what to do, when called after an await
+const AFTER_AWAIT = {
+  onCleanup: ['does nothing', 'Call onCleanup() before the first await (create the AbortController there and abort it in the cleanup).'],
+  resource: ['is never stopped', 'Create the resource at the top of the component; make its key null until it can load.'],
+  inject: ['throws', 'Call inject() at the top of the component and use the result after the await.'],
+};
 
 export const parseModule = code => parse(code, { ecmaVersion: 'latest', sourceType: 'module', locations: true });
 
@@ -25,7 +31,7 @@ export function lintModule(code, { moduleName = '@hidemikimura/vanji' } = {}) {
   } catch {
     return []; // not plain JavaScript: nothing here for vanji to compile, the bundler reports syntax errors
   }
-  const imports = ast.body.some(n => n.type === 'ImportDeclaration' && n.source.value === moduleName);
+  const imports = ast.body.some(n => n.type === 'ImportDeclaration' && (n.source.value === moduleName || n.source.value === `${moduleName}/app`));
   return imports ? lint(ast, { moduleName }) : [];
 }
 
@@ -39,10 +45,13 @@ export function lint(ast, { moduleName, recreated = new Map() }) {
   const scopes = resolveScopes(ast);
   const { bindingOf, parentOf, bindings } = scopes;
   const values = createValues(scopes, moduleName);
-  const { isApi, isHtmlTag, signalOf, readOf, directReads, valueOf } = values;
+  const { isApi, isAppApi, isHtmlTag, signalOf, readOf, directReads, valueOf } = values;
   const found = [];
   const report = (code, node, message, hint) =>
     found.push({ code, message, hint, line: node.loc.start.line, column: node.loc.start.column });
+
+  /** `count` of `count()`, `users.data` of `users.data()`. */
+  const nameOfRead = ({ callee }) => callee.name || `${callee.object.name}.${callee.property.name}`;
 
   // --- where code runs ---
   const enclosingFn = n => {
@@ -150,12 +159,17 @@ export function lint(ast, { moduleName, recreated = new Map() }) {
         : 'Take the item as one plain parameter and read its fields in the holes: item => html`<li>${item.title}</li>`.'
     );
   };
+  /** What errorBoundary(() => x) / provide(C, v, () => x) shows: x. */
+  const shownBy = e => {
+    const child = e.type === 'CallExpression' && (isAppApi(e.callee, 'errorBoundary') ? e.arguments[0] : isAppApi(e.callee, 'provide') ? e.arguments[2] : null);
+    return child && isFn(child) && child.body.type !== 'BlockStatement' ? shownBy(child.body) : e;
+  };
   const checkRow = (call, fn) => {
     const returned = [];
     if (fn.body.type !== 'BlockStatement') returned.push(fn.body);
     else walk(fn.body, n => (isFn(n) ? false : void (n.type === 'ReturnStatement' && n.argument && returned.push(n.argument))));
     const branches = e => (e.type === 'ConditionalExpression' ? [...branches(e.consequent), ...branches(e.alternate)] : [e]);
-    for (const e of returned.flatMap(branches)) {
+    for (const e of returned.flatMap(branches).map(shownBy)) {
       if (e.type !== 'CallExpression' || isHtmlTag(e)) continue;
       const stale = e.arguments.flatMap(a => rowSnapshots(call, fn, a))[0];
       if (!stale) continue;
@@ -177,12 +191,12 @@ export function lint(ast, { moduleName, recreated = new Map() }) {
     const row = !read && fn && rowOf(fn);
     const stale = read || (row && rowSnapshots(row, fn, b.init)[0]);
     if (!stale || !b.refs.some(shownInHole)) continue;
-    const from = read ? `${stale.callee.name}()` : stale.name;
+    const from = read ? `${nameOfRead(stale)}()` : stale.name;
     report(
       'signal-snapshot', stale,
       `\`${b.name}\` is read from ${from} once, outside the template, so the holes that show it do not follow it.`,
       read
-        ? `Read it in the hole, or derive it: const ${b.name} = computed(() => …), then \${${b.name}()}. If a fixed initial value is intended, write ${stale.callee.name}.peek().`
+        ? `Read it in the hole, or derive it: const ${b.name} = computed(() => …), then \${${b.name}()}. If a fixed initial value is intended, write ${nameOfRead(stale)}.peek().`
         : `Read ${from} directly in the hole. If a fixed initial value is intended, write untrack(() => …).`
     );
   }
@@ -199,8 +213,8 @@ export function lint(ast, { moduleName, recreated = new Map() }) {
       if (read)
         report(
           'component-conditional-return', read,
-          `A component called in a hole or by mount() runs once: what it returns is chosen by the first value of ${read.callee.name}().`,
-          `Return one template and choose inside a hole: html\`<div>\${when(${read.callee.name}(), html\`…\`, html\`…\`)}</div>\`.`
+          `A component called in a hole or by mount() runs once: what it returns is chosen by the first value of ${nameOfRead(read)}().`,
+          `Return one template and choose inside a hole: html\`<div>\${when(${nameOfRead(read)}(), html\`…\`, html\`…\`)}</div>\`.`
         );
     };
     const checkValue = e => {
@@ -232,8 +246,8 @@ export function lint(ast, { moduleName, recreated = new Map() }) {
         'async-reactive-function', call.arguments[0],
         `${name}() got an async function: ` + (name === 'effect' ? 'signals read after an await are not tracked and a returned cleanup is lost.' : 'the value is a Promise, not its result.'),
         name === 'effect'
-          ? 'Keep the callback synchronous: read the signals, start an async function with an AbortController, return () => controller.abort(). See recipes/search.ts.'
-          : 'Load in an effect() and store the result in a signal. See recipes/search.ts.'
+          ? 'To load data use resource() from "@hidemikimura/vanji/app" (llms/app.md). Otherwise keep the callback synchronous: read the signals, start an async function with an AbortController, return () => controller.abort().'
+          : 'Load with resource() from "@hidemikimura/vanji/app" and read its data(). See llms/app.md.'
       );
     if (name !== 'effect') return;
     let e = fn.body;
@@ -251,11 +265,11 @@ export function lint(ast, { moduleName, recreated = new Map() }) {
     if (!binding.refs.every(r => r === e.callee.object || (parentOf(r).node.type === 'CallExpression' && parentOf(r).key === 'callee'))) return;
     report(
       'effect-derives-signal', call,
-      `This effect only copies a value derived from ${source.callee.name}() into \`${binding.name}\`, which nothing else writes.`,
+      `This effect only copies a value derived from ${nameOfRead(source)}() into \`${binding.name}\`, which nothing else writes.`,
       `Derive it: const ${binding.name} = computed(() => …).`
     );
   };
-  const checkCleanupAfterAwait = call => {
+  const checkAfterAwait = (call, name) => {
     const fn = enclosingFn(call);
     if (!fn || !fn.async) return;
     // an await that certainly ran before the call: not one in a branch or loop the call is not in
@@ -268,8 +282,33 @@ export function lint(ast, { moduleName, recreated = new Map() }) {
     if (after)
       report(
         'cleanup-after-await', call,
-        'onCleanup() after an await does nothing: the component is no longer the current owner.',
-        'Call onCleanup() before the first await (create the AbortController there and abort it in the cleanup).'
+        `${name}() after an await ${AFTER_AWAIT[name][0]}: the component is no longer the current owner.`,
+        AFTER_AWAIT[name][1]
+      );
+  };
+
+  // --- helpers of "/app" ---
+  /** `provide(Api, api, Screen)`: vanji does not see a component call, so what its body reads is tracked by the hole. */
+  const checkChildren = (call, name) => {
+    const child = call.arguments[name === 'provide' ? 2 : 0];
+    if (child && child.type === 'Identifier' && COMPONENT.test(child.name) && inTemplate(call))
+      report(
+        'component-not-called', child,
+        `${name}() gets the component ${child.name} itself: signals its body reads make the hole create it again.`,
+        `Write () => ${child.name}(…).`
+      );
+  };
+  const checkModuleLevel = (call, name) => {
+    // in a component; a factory (`createStore`) may well be called once
+    let fn = enclosingFn(call);
+    while (fn && !(nameOf(fn) && COMPONENT.test(nameOf(fn).name))) fn = enclosingFn(fn);
+    if (fn)
+      report(
+        'created-in-function', call,
+        name === 'context'
+          ? 'context() in a component makes a different context for every instance: inject() elsewhere does not find what was provided for it.'
+          : 'lazy() in a component makes a different component for every instance, which loads and shows its loading state again.',
+        'Create it once at the top level of a module: export const … = ' + (name === 'context' ? "context('Name')." : "lazy(() => import('./x').then(m => m.X)).")
       );
   };
 
@@ -333,7 +372,13 @@ export function lint(ast, { moduleName, recreated = new Map() }) {
     } else if (n.type === 'CallExpression') {
       if (isApi(n.callee, 'effect')) checkReactiveFn(n, 'effect');
       else if (isApi(n.callee, 'computed')) checkReactiveFn(n, 'computed');
-      else if (isApi(n.callee, 'onCleanup')) checkCleanupAfterAwait(n);
+      else if (isApi(n.callee, 'onCleanup')) checkAfterAwait(n, 'onCleanup');
+      else if (isAppApi(n.callee, 'resource')) checkAfterAwait(n, 'resource');
+      else if (isAppApi(n.callee, 'inject')) checkAfterAwait(n, 'inject');
+      else if (isAppApi(n.callee, 'provide')) checkChildren(n, 'provide');
+      else if (isAppApi(n.callee, 'errorBoundary')) checkChildren(n, 'errorBoundary');
+      else if (isAppApi(n.callee, 'context')) checkModuleLevel(n, 'context');
+      else if (isAppApi(n.callee, 'lazy')) checkModuleLevel(n, 'lazy');
       else if (recreated.has(n)) checkRecreated(n, n.arguments[1], recreated.get(n));
       else if (isApi(n.callee, 'each') && n.arguments[1] && isFn(n.arguments[1])) checkRow(n, n.arguments[1]);
     }

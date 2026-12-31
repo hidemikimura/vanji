@@ -11,7 +11,8 @@ copy on the web and to what you remember. If something is not in these files, it
 | write any vanji code | this file |
 | pass state to components, use computed / effect, copy or update values | llms/reactivity.md |
 | write a list | llms/lists.md |
-| fetch, save, use timers, clean up, switch user / tenant / page | llms/async.md |
+| fetch data; share an API client, tenant or permissions; contain errors; load code on demand | llms/app.md |
+| save, use timers, clean up, switch user / tenant / page | llms/async.md |
 | write templates, conditionals, events, forms, or fix an HTML error | llms/templates.md |
 | fix a `[vanji] …` error or warning, or set up checks | llms/diagnostics.md |
 
@@ -19,7 +20,8 @@ Complete, tested examples (TypeScript, vanji only) to copy from:
 
 | File | Shows |
 | --- | --- |
-| recipes/search.ts | refetch on change, late responses ignored, abort, loading / success / empty / error, retry |
+| recipes/admin-app.ts (with recipes/report.ts) | resource, context, errorBoundary and lazy together: tenants, permissions, search, on-demand report |
+| recipes/search.ts | refetch on change with resource(): loading / success / empty / error, retry |
 | recipes/save-form.ts | no double submit, input kept when saving fails |
 | recipes/tenant-switch.ts | reset data, selection and edits when the tenant changes |
 | recipes/todo.ts | list, filter, localStorage |
@@ -82,6 +84,15 @@ the DOM is up to date.
     when(cond, yes, no?)                 conditional, ONLY directly in a hole
     mount(Component, el)   -> unmount()  replaces el's content
 
+## Application helpers (6 exports, all from '@hidemikimura/vanji/app', see llms/app.md)
+
+    resource(key, load, { enabled, keepData })  -> { data(), status(), error(), refetch() }   load data for a key
+    context(name, default?)                     -> C          create once, in a module
+    provide(C, value, () => Child())            in a hole     give a value to everything created inside
+    inject(C)                                   -> value      at the top of a component
+    errorBoundary(() => Child(), { fallback: (error, reset) => …, onError })   in a hole
+    lazy(() => import('./x').then(m => m.X), { loading, failed })   -> component, loaded when first shown
+
 ## The mistakes to avoid
 
 | Wrong | Right |
@@ -92,6 +103,7 @@ the DOM is up to date.
 | `each(items(), r => Row(r), { key: 'id' })` | `r => Row(() => r)` and `${r().title}` in Row, or write the row inline |
 | `effect(() => b.set(a() * 2))` | `const b = computed(() => a() * 2)` |
 | `effect(async () => …)` | a synchronous effect that starts an async function and returns the abort |
+| `effect(() => { fetch(…).then(…) })` | `resource(() => id(), (id, abort) => …)`: no race, cancelled, states included |
 | `promise.then(data.set)` | `promise.then(v => data.set(v))` |
 
 ## Before you say it is done
@@ -104,5 +116,5 @@ the DOM is up to date.
 
 ## Not included (do not invent)
 
-JSX, virtual DOM, lifecycle hooks other than onMount / onCleanup, context / provide-inject, stores, router,
+JSX, virtual DOM, lifecycle hooks other than onMount / onCleanup, stores, data cache, router,
 SSR / hydration, custom elements, directives, slot helpers, two-way binding sugar, event modifiers.

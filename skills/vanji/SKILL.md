@@ -13,7 +13,7 @@ version; they are not repeated here.
     node_modules/@hidemikimura/vanji/llms.txt
 
 It is short and says which detail file (`llms/*.md`) and which tested example (`recipes/*.ts`) to read for the task:
-lists, async work, forms, diagnostics. Read those before writing that kind of code, and copy from the recipes instead
+lists, data loading, shared values, error boundaries, async work, forms, diagnostics. Read those before writing that kind of code, and copy from the recipes instead
 of inventing a pattern.
 
 Not installed yet: `npm install @hidemikimura/vanji && npm install -D vite typescript`, then read it for the setup.

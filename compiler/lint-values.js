@@ -12,6 +12,7 @@ const MUTATES_ARRAY = /^(push|pop|shift|unshift|splice|sort|reverse|fill|copyWit
 const MUTATES_COLLECTION = /^(set|add|delete|clear)$/;
 const RETURNS_ITEM = /^(find|findLast|at)$/;
 const VISITS_ITEMS = /^(forEach|map|filter|find|findLast|findIndex|some|every|flatMap)$/;
+const RESOURCE_SIGNAL = /^(data|status|error)$/;
 const MAX_DEPTH = 8; // aliases of aliases: far beyond real code, stops cycles
 
 const isMethodCall = n => n.type === 'CallExpression' && n.callee.type === 'MemberExpression' && !n.callee.computed;
@@ -19,25 +20,40 @@ const unwrap = n => (n.type === 'ChainExpression' ? n.expression : n);
 
 /** kinds: 'array' | 'object' | 'map' | 'set' | 'item' (something inside one of these) | null (unknown: stay silent) */
 export function createValues({ bindingOf, parentOf }, moduleName) {
-  const isImport = (b, type) => b && b.decl.type === type && parentOf(b.decl).node.source.value === moduleName;
-  const isApi = (n, name) => {
+  const isImport = (b, type, from) => b && b.decl.type === type && parentOf(b.decl).node.source.value === from;
+  const isApi = (n, name, from = moduleName) => {
     if (n.type === 'Identifier') {
       const b = bindingOf(n);
-      return !!isImport(b, 'ImportSpecifier') && (b.decl.imported.name || b.decl.imported.value) === name;
+      return !!isImport(b, 'ImportSpecifier', from) && (b.decl.imported.name || b.decl.imported.value) === name;
     }
-    return n.type === 'MemberExpression' && !n.computed && n.property.name === name && n.object.type === 'Identifier' && !!isImport(bindingOf(n.object), 'ImportNamespaceSpecifier');
+    return n.type === 'MemberExpression' && !n.computed && n.property.name === name && n.object.type === 'Identifier' && !!isImport(bindingOf(n.object), 'ImportNamespaceSpecifier', from);
   };
+  /** The same for "@hidemikimura/vanji/app". */
+  const isAppApi = (n, name) => isApi(n, name, `${moduleName}/app`);
   const isHtmlTag = n => !!n && n.type === 'TaggedTemplateExpression' && isApi(n.tag, 'html');
 
   /** `n` names a signal / computed declared in this module (and never reassigned). */
   const signalOf = n => {
     const b = n.type === 'Identifier' && bindingOf(n);
-    if (!b || b.writes || !b.simple || !b.init || b.init.type !== 'CallExpression') return null;
+    if (!b || b.writes || !b.init || b.init.type !== 'CallExpression') return null;
+    if (!b.simple) {
+      // const { data, status } = resource(…)
+      const { node: p } = parentOf(b.id);
+      const known = isAppApi(b.init.callee, 'resource') && p.type === 'Property' && RESOURCE_SIGNAL.test(p.key.name);
+      return known ? { binding: b, kind: 'computed', value: null } : null;
+    }
     for (const kind of ['signal', 'computed']) if (isApi(b.init.callee, kind)) return { binding: b, kind, value: b.init.arguments[0] };
     return null;
   };
+  /** `users.data` of `const users = resource(…)`. */
+  const resourceSignalOf = n => {
+    if (n.type !== 'MemberExpression' || n.computed || n.object.type !== 'Identifier' || !RESOURCE_SIGNAL.test(n.property.name)) return null;
+    const b = bindingOf(n.object);
+    const known = b && b.simple && !b.writes && b.init && b.init.type === 'CallExpression' && isAppApi(b.init.callee, 'resource');
+    return known ? { binding: b, kind: 'computed', value: null } : null;
+  };
   /** `count()` of a known signal. */
-  const readOf = n => (n.type === 'CallExpression' && !n.arguments.length ? signalOf(n.callee) : null);
+  const readOf = n => (n.type === 'CallExpression' && !n.arguments.length ? signalOf(n.callee) || resourceSignalOf(n.callee) : null);
 
   const isPure = callee =>
     (callee.type === 'Identifier' && PURE_GLOBAL.test(callee.name) && !bindingOf(callee)) ||
@@ -180,5 +196,5 @@ export function createValues({ bindingOf, parentOf }, moduleName) {
     return null;
   };
 
-  return { isApi, isHtmlTag, signalOf, readOf, isPure, isPlainMethod, canChange, directReads, valueOf, mutationOf };
+  return { isApi, isAppApi, isHtmlTag, signalOf, readOf, isPure, isPlainMethod, canChange, directReads, valueOf, mutationOf };
 }
