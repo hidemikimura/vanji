@@ -218,7 +218,7 @@ export function createTemplateCompiler(ctx) {
         const e = exprs[b.index];
         let part;
         if (isEach(e)) part = genericEach(e, api, err);
-        else if (isWhen(e)) part = whenCall(e, api, err);
+        else if (isWhen(e)) part = `${use('memo')}(${whenCall(e, api, err)})`; // memo: a sibling that changes must not build the branch again
         else {
           const body = dynBody(b.index);
           part = body ? `${use('memo')}(() => ${body})` : `${use('nodes')}(${src(b.index)})`;

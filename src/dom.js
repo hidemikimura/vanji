@@ -32,10 +32,12 @@ const make = (html, kind) => {
   return kind & 1 ? c : c.firstChild;
 };
 
-const flat = (arr, out) => {
+// The nodes of an array. `live`: leave functions (live parts) in the list instead of calling them.
+const flat = (arr, out, live) => {
   for (let i = 0; i < arr.length; i++) {
-    const v = resolve(arr[i]);
-    if (isArray(v)) flat(v, out);
+    const v = live ? arr[i] : resolve(arr[i]);
+    if (isArray(v)) flat(v, out, live);
+    else if (typeof v === 'function') out.push(v);
     else if (v != null && typeof v !== 'boolean') {
       if (v.nodeType === 11) out.push(...v.childNodes);
       else out.push(v.nodeType ? v : document.createTextNode(v));
@@ -124,8 +126,20 @@ export const place = (parent, v, cur, marker) => {
   return v;
 };
 
+// Two steps: evaluate the hole, then place it. The live parts of an array (holes at a template's root) are read
+// by a node of their own, so a part that changes does not evaluate the hole - and create its components - again.
 const hInsert = n => {
-  n.v = place(n.a, n.f, n.v, n.b);
+  let v = resolve(n.f);
+  if (isArray(v) && v !== hint.a && !isFlat(v)) {
+    v = flat(v, [], true);
+    if (v.some(p => typeof p === 'function')) return bind(hParts, v, n);
+  }
+  n.v = place(n.a, v, n.v, n.b);
+};
+// `n.a` is the hole's node: it keeps what is in the DOM, also after this node is gone
+const hParts = n => {
+  const hole = n.a;
+  hole.v = place(hole.a, n.f, hole.v, hole.b);
 };
 const hAttr = n => setAttr(n.a, n.b, n.f());
 const hBool = n => n.a.toggleAttribute(n.b, !!n.f());
@@ -153,14 +167,14 @@ export const str = v => ((v = resolve(v)) == null ? '' : v);
 
 // --- holes at a template's root: the template returns an array, these are its dynamic parts ---
 // A fragment is emptied when inserted, so a root hole cannot keep inserting into it. Instead the part is
-// resolved by whatever renders the array (a parent hole, each, when, mount), which re-flattens the array
-// when a part changes, so nodes are never left behind.
+// resolved by whatever renders the array (hParts above), which re-flattens the array when a part changes,
+// so nodes are never left behind.
 
-/** A root hole that calls a function: its nodes, rebuilt only when what it read changes. */
-export const memo = fn => computed(() => flat([fn()], []));
+/** A root hole that calls a function: its nodes and nested live parts, rebuilt only when what it read changes. */
+export const memo = fn => computed(() => flat([resolve(fn)], [], true));
 
 /** A root hole that does not: its nodes, made once (a function value stays reactive, as elsewhere). */
-export const nodes = v => (typeof v === 'function' ? memo(v) : flat([v], []));
+export const nodes = v => (typeof v === 'function' ? memo(v) : flat([v], [], true));
 
 /** A component call in a template hole, `${Card(x)}`: arguments are tracked, the component body is not. */
 export const c = (component, ...args) => untrack(() => component(...args));
