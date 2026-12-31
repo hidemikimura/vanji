@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-31)
 
 The 12 functions of the public API are unchanged. New, optional entry point `@hidemikimura/vanji/app`:
 
