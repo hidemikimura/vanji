@@ -138,8 +138,8 @@ export const Guide = () => html`<article class="guide">
   <section id="build">
     <h2>${t(SECTIONS[9][1])}</h2>
     <p>${t({
-      en: 'In a production build (vite build) the plugin removes the development-only code: the long error messages and some checks. The runtime is then about 4.2 KB gzipped (2.3 KB for a counter). Pass vanji({ dev: true }) or { dev: false } to choose explicitly.',
-      ja: '本番ビルド（vite build）では、プラグインが開発時だけのコード（長いエラーメッセージと一部の検査）を取り除きます。ランタイムは gzip で約 4.2 KB（カウンターなら 2.3 KB）です。vanji({ dev: true }) / { dev: false } で明示もできます。',
+      en: 'In a production build (vite build) the plugin removes the development-only code: the long error messages and some checks. The runtime is then about 4.3 KB gzipped (2.3 KB for a counter). Pass vanji({ dev: true }) or { dev: false } to choose explicitly.',
+      ja: '本番ビルド（vite build）では、プラグインが開発時だけのコード（長いエラーメッセージと一部の検査）を取り除きます。ランタイムは gzip で約 4.3 KB（カウンターなら 2.3 KB）です。vanji({ dev: true }) / { dev: false } で明示もできます。',
     })}</p>
   </section>
 

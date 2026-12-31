@@ -160,7 +160,8 @@ html`<main>${errorBoundary(() => Chart(points()), {
 | a promise, an async function, a timer | the browser (`unhandledrejection` / `error`). resource() turns it into `error()` |
 | a cleanup | the browser. The other cleanups still run |
 | `fallback` | the next boundary further out |
-| an effect created outside of any component, an effect loop | the code that called set() |
+| an effect created outside of any component | the code that called set() |
+| an effect loop (effects that keep writing to signals that re-trigger each other) | the code that called set(). The loop is stopped; all other effects still run |
 
 - On failure the content is disposed (effects stop, cleanups run, requests of its resources are cancelled) and
   replaced as a whole. Everything outside keeps its state.

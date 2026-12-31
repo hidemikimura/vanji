@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.1 (2026-12-31)
+
+No change to the public API.
+
+- **Fix:** after an effect loop was reported, effects that were still waiting stayed dead: they never ran again, also for later writes. Now the loop is stopped, all other effects still run and show the final values, and the effects of the loop work again on the next write (the loop is reported again if its cause is still there). Cost: 77 bytes more runtime (4,259 bytes gzipped). Speed is unchanged within measurement noise.
+- **Fix (Vite 8):** in builds without `build.sourcemap`, warnings and errors in TypeScript files had the line numbers of the compiled JavaScript. They point into the TypeScript file again.
+- Checked with Vite 5, 6, 7 and 8. `vite` is now an optional peer dependency; Rollup users do not need it.
+- Development dependencies updated (Vite 8, esbuild 0.28, jsdom 31), which clears the reported vulnerabilities. They were never installed by users of the package.
+
 ## 0.2.0 (2026-12-31)
 
 The 12 functions of the public API are unchanged. New, optional entry point `@hidemikimura/vanji/app`:
