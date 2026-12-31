@@ -1,5 +1,6 @@
 // Vite strips TypeScript before the plugin runs, so the compiler sees other line numbers than the author.
 // This maps a position back to the original file through the source map of the earlier transforms.
+import { readFile } from 'node:fs/promises';
 import { decode } from '@jridgewell/sourcemap-codec';
 
 /**
@@ -18,4 +19,29 @@ export function originalPosition(map, at) {
     best = s;
   }
   return best ? { line: best[2] + 1, column: best[3] } : unmapped;
+}
+
+/** The source map of the transforms before this plugin, or null when the bundler has none. */
+export function combinedMap(context) {
+  try {
+    return context.getCombinedSourcemap();
+  } catch {
+    return null; // positions are then reported in the compiled JavaScript
+  }
+}
+
+/**
+ * Vite 8 makes no source map for TypeScript in a build without `build.sourcemap`. Only called when there is
+ * something to report: repeat Vite's transform with a map. Null when that does not give the same `code`
+ * (another plugin changed it too), because such a map would point to wrong places.
+ */
+export async function typeScriptMap(code, file, config) {
+  try {
+    const { transformWithOxc } = await import('vite');
+    const { jsxInject, include, exclude, jsxRefreshInclude, jsxRefreshExclude, ...options } = (config && config.oxc) || {};
+    const out = await transformWithOxc(await readFile(file, 'utf8'), file, { ...options, decorator: { lower: true, ...options.decorator }, sourceType: 'module', sourcemap: true }, undefined, config);
+    return out.code === code ? out.map : null;
+  } catch {
+    return null; // not Vite 8, or a file that is not on disk
+  }
 }
