@@ -5,8 +5,9 @@ import { hasFnOrTemplate, walk, IDENT } from './ast.js';
 
 const prop = p => (IDENT.test(p) ? `.${p}` : `[${JSON.stringify(p)}]`);
 
-/** `sel() === row.key` (either side), optionally as the test of `? a : b` with plain branches: the signal name. */
-function selectorOf(e, rowName, keyProp, isHtmlTag, calls) {
+/** `sel() === row.key` (either side), optionally as the test of `? a : b` with plain branches: the signal's node.
+ *  A signal that is the row's own item is none: the list subscribes outside its rows. */
+function selectorOf(e, rowName, idxName, keyProp, isHtmlTag, calls) {
   if (!rowName || !keyProp) return null;
   let test = e;
   if (e.type === 'ConditionalExpression') {
@@ -15,7 +16,7 @@ function selectorOf(e, rowName, keyProp, isHtmlTag, calls) {
   }
   // only ===: the list finds rows with Map lookups, which compare strictly
   if (test.type !== 'BinaryExpression' || test.operator !== '===') return null;
-  const sig = n => (n.type === 'CallExpression' && !n.arguments.length && n.callee.type === 'Identifier' ? n.callee.name : null);
+  const sig = n => (n.type === 'CallExpression' && !n.arguments.length && n.callee.type === 'Identifier' && n.callee.name !== rowName && n.callee.name !== idxName ? n.callee : null);
   const isKey = n =>
     n.type === 'MemberExpression' && !n.computed && n.object.type === 'Identifier' && n.object.name === rowName && n.property.name === keyProp;
   if (sig(test.left) && isKey(test.right)) return sig(test.left);
@@ -105,9 +106,9 @@ export function emitList(call, parent, marker, api, err) {
     let mode = 'memo', selects = false, onlySelect = true;
     for (const i of holes) {
       const e = exprs[i];
-      const s = selectorOf(e, rowName, keyProp, isHtmlTag, calls);
+      const s = selectorOf(e, rowName, idxParam, keyProp, isHtmlTag, calls);
       if (s) {
-        sigs.add(s);
+        sigs.add(source(s)); // the signal may be the item of a live row around this list
         selects = true;
         if (readsRow(e)) onlySelect = false;
       } else {

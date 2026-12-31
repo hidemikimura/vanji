@@ -5,6 +5,7 @@
 No change to the public API.
 
 - **Fix:** in an `each()` inside an `each()`, a row that is not a plain `` html`…` `` (for example `` col => wide ? html`…` : html`…` ``) read its own item and index where it used those of the outer row, without a warning. Only the compiler changed: the runtime is the same, and so is the compiled code of lists that are not nested this way.
+- **Fix:** `` class=${s() === col.id ? 'on' : ''} `` in a row of `each()` threw `s is not defined` when `s` was the item of the outer row, or the item of the row itself.
 
 ## 0.2.1 (2026-12-31)
 

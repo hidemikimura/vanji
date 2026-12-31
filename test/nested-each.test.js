@@ -114,3 +114,47 @@ for (const [kind, open] of [['direct', ''], ['ternary', 'wide ? html`<th></th>` 
     click(2);
     assert.deepEqual(m.log, ['0,A,1,y', '1,B,0,x', '0,B2,1,x2', '1,A,0,y']);
   });
+
+for (const [kind, open] of [['live', ''], ['created again', 's = s; ']])
+  test(`a selection in an inner row by a signal that is the outer row (${kind})`, async () => {
+    const outer = open ? `s => { ${open}return LIST; }` : 's => LIST';
+    const list = "html`<tr>${each(cols(), c => html`<td class=${s() === c.k ? 'on' : ''} ?hidden=${c.k === s()}>${c.v}</td>`, { key: 'k' })}</tr>`";
+    const { m, el } = await show(`
+      export const a = signal(1), b = signal(2), sigs = signal([a, b]);
+      export const App = () => html\`<table>\${each(sigs(), ${outer.replace('LIST', () => list)})}</table>\`;`, { mayRecreate: true });
+    const on = () => [...el.querySelectorAll('td')].map(td => +(td.className === 'on' && td.hidden)).join('');
+    assert.equal(on(), '1001');
+    m.a.set(2);
+    assert.equal(on(), '0101');
+    m.cols.update(l => [l[1], l[0]]);
+    assert.equal(on(), '1010');
+    m.b.set(1);
+    assert.equal(on(), '1001');
+    m.sigs.update(l => [l[1]]);
+    assert.equal(on(), '01');
+  });
+
+test('a selection follows the outer row when its item is replaced', async () => {
+  const { m, el } = await show(`
+    export const a = signal(1), b = signal(2), pick = signal([a]);
+    export const App = () => html\`<table>\${each(pick(), s => html\`<tr>\${
+      each(cols(), c => html\`<td class=\${s() === c.k ? 'on' : ''}>\${c.v}</td>\`, { key: 'k' })}</tr>\`, { key: () => 0 })}</table>\`;`);
+  const on = () => [...el.querySelectorAll('td')].map(td => +(td.className === 'on')).join('');
+  const tr = el.querySelector('tr');
+  assert.equal(on(), '10');
+  m.pick.set([m.b]);
+  assert.equal(on(), '01');
+  assert.equal(el.querySelector('tr'), tr, 'the outer row is kept');
+  m.a.set(2);
+  m.b.set(1);
+  assert.equal(on(), '10');
+});
+
+test('an item that is itself a signal with a key property is not taken for a selection signal', async () => {
+  const { m, el } = await show(`
+    export const item = Object.assign(signal(1), { k: 1 });
+    export const App = () => html\`<table><tbody><tr>\${each([item], c => html\`<td>\${c() === c.k ? 'on' : 'off'}</td>\`, { key: 'k' })}</tr></tbody></table>\`;`);
+  assert.equal(el.querySelector('td').textContent, 'on');
+  m.item.set(2);
+  assert.equal(el.querySelector('td').textContent, 'off');
+});
