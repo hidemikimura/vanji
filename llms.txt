@@ -51,7 +51,8 @@ export default defineConfig({ plugins: [vanji()] });
 
 1. html`…` returns REAL DOM nodes, created once. There is no re-render and no virtual DOM.
 2. A component is a plain function that returns them. Its body runs ONCE.
-3. THE RULE: a template hole `${…}` whose expression CALLS A FUNCTION is reactive; anything else is set once.
+3. THE RULE: a template hole `${…}` is evaluated again when a signal it read changes. READ SIGNALS BY CALLING THEM
+   IN THE HOLE: `${count()}`. A value read before the hole, or a hole without a call or a function, is set once.
 
 ```ts
 import { html, signal, computed, mount } from '@hidemikimura/vanji';
@@ -69,6 +70,26 @@ mount(App, document.getElementById('app')!);
 
 `${label}` is set once, `${count()}` and `${double()}` update. DOM updates are synchronous: when set() returns,
 the DOM is up to date.
+
+Always write `${count()}`: it works in every kind of hole. `${() => count()}` and a function given by name (`${count}`,
+`${getText}`) are also followed in text, attributes and `?bool`. But in `.prop=` the function itself becomes the value,
+and in the rows of each() one given by name may not be followed.
+
+### Calling a function in a hole: the first letter matters
+
+- `${Card(x)}`, capital: a component. Its body runs once and is NOT tracked; only its arguments are.
+- `${card(x)}`, lower case: a helper, part of the hole. Its body IS tracked, and runs again when what it read changes.
+
+### Passing a signal to a component: pass a getter
+
+| | Code (`n` is a signal) | When `n` changes |
+| --- | --- | --- |
+| A | `` html`<p>${Card(n())}</p>` `` | Card is created again: typed text, focus and state are lost. Only to reset it on purpose (warning when the value is computed: `Card(String(n()))`) |
+| B | `` html`<p>${Card(() => n())}</p>` `` or `${Card(n)}`, and `${title()}` in Card | only that text updates: the normal case |
+| C | `` const c = Card(n()); html`<p>${c}</p>` `` | nothing: the old value stays (warning) |
+| D | `return Card(n())` in a component | nothing: the old value stays (warning) |
+
+With a getter, C and D update like B. The same goes for props: `Card({ title: () => String(n()) })`.
 
 ## Public API (12 exports, all from '@hidemikimura/vanji')
 
@@ -101,6 +122,8 @@ the DOM is up to date.
 | Wrong | Right |
 | --- | --- |
 | `const n = count();` then `${n}` | `${count()}`, or `const n = computed(() => …)` and `${n()}` |
+| `return Header({ title: name() })`, `const h = Header(name())` | `Header({ title: () => name() })` and `${title()}` in Header |
+| `${Header({ title: String(n()) })}` | `${Header({ title: () => String(n()) })}`: Header is kept, its text updates |
 | `if (loading()) return html…` in a component | one template, choose inside a hole with when() |
 | `todos().push(x)`, `t.done = true` | `todos.update(l => [...l, x])`, replace the item object |
 | `each(items(), r => Row(r), { key: 'id' })` | `r => Row(() => r)` and `${r().title}` in Row, or write the row inline |

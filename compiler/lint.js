@@ -12,6 +12,8 @@ const SIGNAL_MEMBERS = /^(set|update|peek|call|apply|bind|toString|displayName)$
 const ARITHMETIC = /^(\+|-|\*|\/|%|\*\*|<|>|<=|>=)$/;
 const EQUALITY = /^[!=]==?$/;
 const BRANCH = /^(IfStatement|SwitchStatement|ConditionalExpression|LogicalExpression|ForStatement|ForInStatement|ForOfStatement|WhileStatement|CatchClause)$/;
+const FIRST_VALUE = /^(initial|default)/i; // props whose name says that only the first value counts
+const MAX_VARIABLES = 8; // variables holding variables: far beyond real code, stops cycles
 const EVENT_OR_REF = /\s(@[^\s=]+|ref)\s*=\s*$/;
 // what goes wrong, and what to do, when called after an await
 const AFTER_AWAIT = {
@@ -202,6 +204,105 @@ export function lint(ast, { moduleName, recreated = new Map() }) {
     );
   }
 
+  // --- values handed to a component ---
+  /** `Card(…)`: by its name a component. Not a global (`String(…)`), nor something this module does not declare. */
+  const isComponentCall = n => n.type === 'CallExpression' && n.callee.type === 'Identifier' && COMPONENT.test(n.callee.name) && !!bindingOf(n.callee);
+  /** `() => Card(…)` given to provide() / errorBoundary(): it is tracked where they are, in a hole or not at all. */
+  const isContent = fn => {
+    const { node: call } = parentOf(fn);
+    return fn.type === 'ArrowFunctionExpression' && fn.body.type !== 'BlockStatement' && call.type === 'CallExpression' &&
+      ((isAppApi(call.callee, 'provide') && call.arguments[2] === fn) || (isAppApi(call.callee, 'errorBoundary') && call.arguments[0] === fn));
+  };
+  /**
+   * Does what the component call `n` made end up on the screen from code that runs once: returned by `fn`, or shown
+   * by a hole through a variable, maybe inside another component? (not when it is in a hole itself: that is tracked)
+   */
+  const isShownOnce = (n, fn, variables = 0) => {
+    if (variables > MAX_VARIABLES) return false;
+    for (let p = parentOf(n); p && p.node; n = p.node, p = parentOf(n)) {
+      const up = p.node;
+      if (up === fn) return p.key === 'body'; // () => Card(…)
+      if (up.type === 'ReturnStatement') return enclosingFn(up) === fn;
+      if (up.type === 'VariableDeclarator') {
+        const b = p.key === 'init' && bindings.find(v => v.id === up.id);
+        return !!b && !b.writes && b.refs.some(r => isShownOnce(r, fn, variables + 1));
+      }
+      if (up.type === 'TemplateLiteral' && isHtmlTag(parentOf(up).node))
+        return variables > 0 && !EVENT_OR_REF.test(up.quasis[up.expressions.indexOf(n)].value.raw);
+      const passesOn =
+        /^(ArrayExpression|ObjectExpression|Property|SpreadElement|LogicalExpression)$/.test(up.type) ||
+        (up.type === 'ConditionalExpression' && p.key !== 'test') ||
+        (p.key === 'arguments' && (isComponentCall(up) || isApi(up.callee, 'when') || (isFn(n) && isContent(n)))) ||
+        (isFn(up) && p.key === 'body' && isContent(up));
+      if (!passesOn) return false;
+    }
+    return false;
+  };
+  /** The prop (`title: `) or nothing (a positional argument) that `read` is the value of, and whether it is all of it. */
+  const argumentOf = (call, read) => {
+    const holds = n => n.start <= read.start && n.end >= read.end;
+    const arg = call.arguments.find(holds);
+    const prop = arg.type === 'ObjectExpression' && arg.properties.find(holds);
+    if (!prop || prop.type !== 'Property' || prop.computed) return { name: '', whole: arg === read };
+    return { name: String(prop.key.name ?? prop.key.value), whole: prop.value === read };
+  };
+  /** The getter to write instead: `Card({ title: () => … name() … })`. */
+  const getterFor = (call, read) => {
+    const { name, whole } = argumentOf(call, read), value = `() => ${whole ? `${nameOfRead(read)}()` : `… ${nameOfRead(read)}() …`}`;
+    return `${call.callee.name}(${name ? `{ ${name}: ${value} }` : value})`;
+  };
+  /** Is the component call evaluated by a hole, which creates it again when an argument changes? (when() creates its branches untracked) */
+  const isInHole = n => {
+    for (let p = parentOf(n); p && p.node; n = p.node, p = parentOf(n)) {
+      const up = p.node;
+      if (isFn(up) && !isContent(up)) return false;
+      if (up.type === 'CallExpression' && (isApi(up.callee, 'when') || isApi(up.callee, 'each'))) return false;
+      if (up.type === 'TemplateLiteral' && isHtmlTag(parentOf(up).node)) return true;
+    }
+    return false;
+  };
+  /** The values in the arguments of a call: `Card(a, { b, c: [d] })` -> a, b, d. */
+  const argumentValues = n => {
+    if (n.type === 'ObjectExpression') return n.properties.filter(p => p.type !== 'Property' || !FIRST_VALUE.test(p.key.name ?? p.key.value)).flatMap(p => argumentValues(p.type === 'Property' ? p.value : p));
+    if (n.type === 'ArrayExpression') return n.elements.filter(Boolean).flatMap(argumentValues);
+    return n.type === 'SpreadElement' ? argumentValues(n.argument) : [n];
+  };
+  /** `id()` or a field of it, `user().id`: passed on as it is, which is how a reset is written. */
+  const isPlainRead = n => {
+    while (n.type === 'MemberExpression' || n.type === 'ChainExpression') n = n.type === 'ChainExpression' ? n.expression : n.object;
+    return !!readOf(n);
+  };
+  /**
+   * `${Card({ title: String(n()) })}`: a value made from a signal is nearly always there to be shown, and creating
+   * the component again for it loses what was typed. Silent for plain values: `${Screen(tenantId())}` is a reset.
+   */
+  const checkRecreatedComponent = call => {
+    if (!isInHole(call)) return;
+    const args = call.arguments.flatMap(argumentValues);
+    const resets = new Set(args.filter(isPlainRead).flatMap(directReads).map(nameOfRead)); // created again for these anyway
+    const read = args.filter(a => !isPlainRead(a)).flatMap(directReads).find(r => !resets.has(nameOfRead(r)));
+    if (!read) return;
+    const { name: callee } = call.callee, from = nameOfRead(read);
+    report(
+      'component-recreated', read,
+      `The hole creates ${callee} again whenever ${from}() changes (focus, typed text and state are lost), because ${callee} gets a value made from it.`,
+      `Pass a getter and call it in the holes of ${callee}: ${getterFor(call, read)}. If ${callee} is meant to start over, name the value, const key = computed(() => … ${from}() …), and pass key().`
+    );
+  };
+  const checkComponentArguments = call => {
+    let fn = enclosingFn(call);
+    while (fn && isContent(fn)) fn = enclosingFn(fn);
+    if ((fn && !runsOnce(fn)) || !isShownOnce(call, fn)) return;
+    const read = call.arguments.flatMap(directReads).find(r => !FIRST_VALUE.test(argumentOf(call, r).name));
+    if (!read) return;
+    const { name: callee } = call.callee, from = nameOfRead(read);
+    report(
+      'component-argument-snapshot', read,
+      `${callee} gets the value ${from}() has now: this code runs once, outside a hole, so ${callee} does not follow \`${from}\`.`,
+      `Pass a getter and call it in the holes of ${callee}: ${getterFor(call, read)}. If a fixed initial value is intended, write ${from}.peek().`
+    );
+  };
+
   // --- a component that chooses what to return ---
   const hasTemplate = fn => {
     let yes = false;
@@ -385,6 +486,10 @@ export function lint(ast, { moduleName, recreated = new Map() }) {
       else if (isAppApi(n.callee, 'lazy')) checkModuleLevel(n, 'lazy');
       else if (recreated.has(n)) checkRecreated(n, n.arguments[1], recreated.get(n));
       else if (isApi(n.callee, 'each') && n.arguments[1] && isFn(n.arguments[1])) checkRow(n, n.arguments[1]);
+      else if (isComponentCall(n)) {
+        checkComponentArguments(n);
+        checkRecreatedComponent(n);
+      }
     }
     checkMutation(n);
   });

@@ -219,3 +219,93 @@ cases('helpers in rows and factories that are correct', [], [
   'const page = load => lazy(load, { loading: Spinner }); const createStore = name => { const C = context(name); return () => inject(C); };',
   'mount(() => provide(C, 1, App), document.body);',
 ]);
+
+cases('component-argument-snapshot: reported', ['component-argument-snapshot'], [
+  'const A = () => { const h = Card({ title: String(n()) }); return html`<p>${h}</p>`; };',
+  'const A = () => Card({ title: String(n()) });',
+  'const A = () => { console.log(1); return Card(n()); };',
+  'function A() { return Card(`n: ${n()}`, "x"); }',
+  'import { Header } from "./header"; const A = () => Header({ title: n() });',
+  'const Header = p => html`<h1>${p.title}</h1>`; const A = () => { const h = Header({ title: n() }); return html`<p>${h}</p>`; };',
+  'const A = () => Page({ header: Header({ title: n() }) }, [Body()]);', // inside another component
+  'const A = () => { const h = Header(n()); return Page([h]); };',
+  'const A = () => { const h = Header(n()); return html`<p>${Page(h)}${when(open(), h)}</p>`; };',
+  'const A = p => (p.small ? Small(n()) : Big(1));',
+  'const A = () => Card({ ...list()[0] });',
+  'const h = Card(n()); const A = () => html`<p>${h}</p>`;',
+  'mount(() => Card(n()), document.body);',
+  'const A = () => html`<ul>${each(list(), r => Row(r.id, n()), { key: "id" })}</ul>`;',
+  'const A = () => { const r = resource(() => 1, load); return Card({ rows: r.data() }); };',
+  'const A = () => errorBoundary(() => Card(n()), { fallback });', // not in a hole: not tracked either
+  'const A = () => provide(C, 1, () => errorBoundary(() => Card(n()), { fallback }));',
+].map(b => `import { Card, Page, Body, Small, Big, Row, ${b.includes('Header }') || b.includes('const Header') ? '' : 'Header'} } from "./ui"; ${b}`));
+
+cases('component-argument-snapshot: left alone', [], [
+  'const A = () => Card({ title: () => String(n()) });', // a getter
+  'const A = () => Card({ get title() { return n(); } });',
+  'const A = () => Card({ title: n, total });', // the signal
+  'const A = () => Card(n.peek());', // says it is intended
+  'const A = () => Card(untrack(() => n()));',
+  'const A = () => untrack(() => Card(n()));',
+  'const A = () => Card({ initialValue: n(), defaultOpen: open() });', // the name says it
+  'const A = () => html`<button @click=${() => { const c = Card(n()); dialog(c); }}></button>`;',
+  'const A = () => Card({ onSave: () => save(n()) });',
+  'const A = () => html`<p>${Card(n())}</p>`;', // in a hole: created again, see llms/reactivity.md
+  'const A = () => html`<p>${Card(Body(n()))}</p>`;',
+  'const view = () => Card(n()); html`<p>${view()}</p>`;', // a helper is tracked by its hole
+  'const v = computed(() => Card(n()));',
+  'effect(() => { const c = Card(n()); host.replaceChildren(c); });',
+  'const Page2 = () => Card(n()); const v = computed(() => Page2());', // tracked by its caller
+  'const A = () => html`<p>${errorBoundary(() => Card(n()), { fallback })}${provide(C, 1, () => Card(n()))}</p>`;', // tracked by the hole
+  'const A = () => errorBoundary(() => Card(1), { fallback: () => Card(n()) });',
+  'const A = () => { const x = n(); return Card(x); };', // named first: may be meant as the first value
+  'const A = () => Card(createForm(n()));', // an unknown function may want the first value
+  'const A = () => { const c = Card(n()); host.append(c); return html`<p></p>`; };', // not clear where it goes
+  'const A = () => { let c = Card(n()); c = null; return html`<p>${c}</p>`; };',
+  'const A = (n) => Card(n());', // a parameter, not the signal
+  'const A = () => { const s = String(n.peek()); return html`<p>${s}</p>`; };',
+  'const A = () => { const a = Card(b, n()), b = Card(a); return html`<p>${1}</p>`; };', // a cycle
+].map(b => `import { Card, Body } from "./ui"; ${b}`));
+
+test('component-argument-snapshot: position and the getter to write', () => {
+  const at = body => warnings(body).map(w => [w.line, w.column, w.hint]);
+  const [[line, column, hint]] = at('import { Card } from "./ui";\nconst A = () => Card({ title: String(n()) });');
+  assert.deepEqual([line, column], [5, 37]);
+  assert.match(hint, /Card\(\{ title: \(\) => … n\(\) … \}\).*n\.peek\(\)/);
+  assert.match(at('import { Card } from "./ui"; const A = () => Card(n());')[0][2], /Card\(\(\) => n\(\)\)/);
+});
+
+const UI = 'import { Card, Body, Detail } from "./ui"; ';
+cases('component-recreated: reported', ['component-recreated'], [
+  'html`<p>${Card({ title: String(n()) })}</p>`;',
+  'html`<p>${Card(`n: ${n()}`)}</p>`;',
+  'html`<p>${Card({ rows: list().filter(r => r.t) })}</p>`;',
+  'html`<p>${Card({ open: n() > 1 })}</p>`;',
+  'html`<p>${Card({ texts: [n() + 1] })}</p>`;',
+  'html`<p>${Card(Body(n() * 2))}</p>`;', // Body, and Card with it
+  'html`<p>${open() ? Card(n() + 1) : ""}</p>`;',
+  'html`<p>${provide(C, 1, () => Card(n() + 1))}</p>`;', // tracked by the hole
+  'html`<p>${Detail(n(), total() + 1)}</p>`;', // n resets it, total should not
+  'const Box = p => html`<b>${p.x}</b>`; html`<p>${Box({ x: n() + 1 })}</p>`;',
+  'html`<ul>${each(list(), r => html`<li>${Card(r.t, n() + 1)}</li>`, { key: "id" })}</ul>`;',
+].map(b => UI + b));
+cases('component-recreated: left alone', [], [
+  'html`<p>${Detail(n())}</p>`;', // a reset: recipes/tenant-switch.ts
+  'html`<p>${Detail({ id: n() })}${Detail({ ...list() })}${Detail(list()[0].id)}${Detail(list()?.[0]?.id)}</p>`;',
+  'const key = computed(() => Number(n())); html`<p>${Detail(key())}</p>`;', // a reset by a value made from a signal
+  'html`<p>${Detail(n(), `no. ${n()}`)}</p>`;', // created again for n() anyway
+  'html`<p>${Card({ title: () => String(n()) })}</p>`;',
+  'html`<p>${Card({ get title() { return String(n()); } })}</p>`;',
+  'html`<p>${Card(String(n.peek()))}${Card(untrack(() => n() + 1))}</p>`;',
+  'html`<p>${Card({ initialText: String(n()) })}</p>`;',
+  'html`<p>${card(n() + 1)}${String(n() + 1)}</p>`;', // helpers, not components
+  'html`<p>${when(open(), Card(n() + 1))}</p>`;', // not created again: see "What the warnings cannot see"
+  'html`<button @click=${() => show(Card(n() + 1))}></button>`;',
+  'const A = n => html`<p>${Card(n() + 1)}</p>`;', // a parameter, not the signal
+  'html`<p>${Card(format(n()))}</p>`;', // an unknown function
+].map(b => UI + b));
+test('component-recreated: the getter to write, and how to say that it is a reset', () => {
+  const [w] = warnings(`${UI}html\`<p>\${Card({ title: String(n()) })}</p>\`;`);
+  assert.match(w.message, /creates Card again whenever n\(\) changes/);
+  assert.match(w.hint, /Card\(\{ title: \(\) => … n\(\) … \}\).*computed\(/);
+});
