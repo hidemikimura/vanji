@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.1 (2027-01-01)
+
+No change to the public API, the runtime or the compiled code.
+
+- New warning `component-argument-snapshot`: the value of a signal is passed to a component where nothing is tracked, `return Header({ title: name() })` or ``const h = Header(name()); html`<p>${h}</p>` ``, so the component keeps showing the old value. Pass a getter, `() => name()`, or write `name.peek()` when a fixed first value is meant. **Existing projects may see new warnings**; builds do not fail unless you configure it.
+- New warning `component-recreated`: a hole passes a component a value made from a signal, `` ${Header({ title: String(n()) })} ``, and so creates it again on every change, which loses focus, typed text and state. Pass a getter. Values passed as they are, `${Screen(tenantId())}`, are not reported: that is how a reset is written.
+- **Documentation fix:** the rule in `llms.txt` said that only holes that call a function update. A function (`${() => count()}`, `${count}`) is followed too, except in `.prop`, and by name in list rows. `llms.txt` now says so, recommends `${count()}` everywhere, and explains what was only in `llms/reactivity.md`: a capital first letter makes a component, and how passing a signal to a component differs from passing its value.
+
 ## 0.3.0 (2026-12-31)
 
 No change to what is there. New in the optional entry point `@hidemikimura/vanji/app`:

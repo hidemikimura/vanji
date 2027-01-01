@@ -14,6 +14,8 @@ the last column says how to express that it was.
 | Code | Reports | | If it is intended |
 | --- | --- | --- | --- |
 | `signal-snapshot` | a value read from a signal (or list item) outside the template, shown in a hole | likely | `s.peek()` / `untrack(() => …)` |
+| `component-argument-snapshot` | the value of a signal passed to a component outside a hole: `return Card(n())`, `const c = Card({ title: n() })` | likely | `s.peek()`, or a prop named `initial…` / `default…` |
+| `component-recreated` | a component that a hole creates again because it gets a value made from a signal: `${Card({ title: String(n()) })}` | likely | name it: `const key = computed(() => …)`, `${Card(key())}` |
 | `component-conditional-return` | a component that picks what to return by a signal | likely | `s.peek()` |
 | `signal-mutated` | push / sort / assignment on the array, object, Map or Set in a signal | likely | copy it first |
 | `signal-not-called` | a signal used where its value was meant: `!open`, `open ? a : b`, `todos.length`, `.value=${text}` | certain | - |
@@ -36,7 +38,9 @@ yourself (and test the behaviour):
 
 - Signals from another file, from props, or in an object (`store.todos().push(x)`, `props.user()`).
 - Arguments that go stale in a when() branch: `when(open(), Card(id()))` is created only when `open()` flips. Pass a getter.
-- A snapshot handed to a function or component: `Card(format(count()))` before the template.
+- A snapshot handed on in other ways: `Card(format(count()))` (an unknown function), `const x = count(); return Card(x)`.
+- A component created again because a hole passes it a signal's value as it is: `${Card(count())}`, `${Card(user().id)}`.
+  Right for a reset, otherwise pass a getter.
 - Mutation in a function that gets the array as an argument, or of a value whose type is not visible.
 - Whether an index, a key or a dependency is the right one; whether late responses are handled.
 - Tracking that breaks at run time, e.g. a signal read only after an early return.

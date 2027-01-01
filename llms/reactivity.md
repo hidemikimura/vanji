@@ -2,8 +2,8 @@
 
 ## Holes: reactive or set once
 
-A hole is reactive when its expression calls a function. Dependencies are tracked while it runs, so signals read
-inside helper functions count too.
+A hole is evaluated again when a signal it read changes. Dependencies are tracked while it runs, so signals read
+inside helper functions count too. A hole that neither calls a function nor holds one is set once.
 
 ```ts
 const count = signal(0);
@@ -11,6 +11,16 @@ const label = 'Total';
 const text = () => `${count()} items`;
 html`<p class=${count() > 2 ? 'big' : ''}>${label}: ${text()}</p>`;   // class and text() update, label is set once
 ```
+
+Write `${count()}`, in every kind of hole. The other ways to write it, and where they differ:
+
+| | text, attribute, `?bool` | `.prop` | in a row of each() |
+| --- | --- | --- | --- |
+| `${count()}` (use this) | updates | updates | updates |
+| `${() => count()}` | updates | the function itself becomes the value | updates |
+| `${count}`, `${getText}` (a function by name) | updates | the function itself becomes the value | may show the first value, or the function's source in an attribute |
+
+Arguments of components are different: there a getter is the normal case, see "Passing a signal or its value".
 
 Reading a signal outside a hole copies its value of that moment:
 
@@ -68,6 +78,52 @@ The compiler tells them apart by the name: `${Card(x)}` (capital) is a component
 const user = signal({ name: 'Ann' });
 const Greeting = (name: () => string) => html`<h1>Hello ${name()}</h1>`;
 const App = () => html`<main>${Greeting(() => user().name)}</main>`;
+```
+
+The compiler cannot know whether `${Greeting(name())}` is meant as a reset, so it stays silent. It warns when the value
+is made from a signal, which is nearly always a text to show:
+
+```ts bad=component-recreated
+const count = signal(0);
+const Box = (p: { title: string }) => html`<label>${p.title}<input></label>`;
+html`<main>${Box({ title: `${count()} items` })}</main>`;   // what was typed is lost on every change
+```
+
+```ts
+const count = signal(0), route = signal({ id: '1' });
+const Box = (p: { title: () => string }) => html`<label>${p.title()}<input></label>`;
+const Detail = (id: number) => html`<p>${id}</p>`;
+const id = computed(() => Number(route().id));
+html`<main>${Box({ title: () => `${count()} items` })}${Detail(id())}</main>`;   // Detail(id()): a reset, on purpose
+```
+
+That is for a call in a hole. Outside of one, before the template or as what a component returns, nothing is tracked:
+a value passed there never changes. A getter works in both places.
+
+```ts bad=component-argument-snapshot
+const user = signal({ name: 'Ann' });
+const Header = (p: { title: string }) => html`<h1>${p.title}</h1>`;
+const App = () => {
+  const header = Header({ title: user().name });
+  return html`<main>${header}</main>`;
+};
+```
+
+```ts bad=component-argument-snapshot
+const user = signal({ name: 'Ann' });
+const Header = (p: { title: string }) => html`<h1>${p.title}</h1>`;
+const App = () => Header({ title: user().name });
+```
+
+```ts
+const user = signal({ name: 'Ann' });
+const Header = (p: { title: () => string }) => html`<h1>${p.title()}</h1>`;
+const Editor = (p: { text: string }) => html`<input .value=${p.text} />`;
+const App = () => {
+  const header = Header({ title: () => user().name });
+  const editor = Editor({ text: user.peek().name });   // peek(): a fixed first value, on purpose
+  return html`<main>${header}${editor}</main>`;
+};
 ```
 
 Type a prop that can change as `() => T`: signals, computeds and getters all fit.
