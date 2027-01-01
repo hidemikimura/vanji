@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.1 (2027-01-01)
 
 No change to the public API, the runtime or the compiled code.
 

@@ -1,6 +1,6 @@
 {
   "name": "@hidemikimura/vanji",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "A tiny compile-time UI framework: html`` templates + signals, close to vanilla JS in speed and memory",
   "keywords": [
     "ui",
